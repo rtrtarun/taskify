@@ -2,7 +2,7 @@
 
 Read [README.md](README.md) first: it explains the levels (Routine, Careful, Owner) and the rules every task follows. Section numbers below refer to [architecture.md](../architecture.md), mostly section 9. Exit criteria for each milestone are in [milestones.md](../milestones.md).
 
-This file holds the open tasks only. M12, M13, M14a, M14b, M14-11, and M14-12 are done: [archive/r3-completed.md](../archive/r3-completed.md).
+This file holds the open tasks only. M12, M13, and M14 are done: [archive/r3-completed.md](../archive/r3-completed.md).
 
 Two rules apply to every task in this file:
 
@@ -15,10 +15,9 @@ Two rules apply to every task in this file:
 
 The stack is React, TypeScript, Vite, TanStack Query, and React Router. Task and comment text is always rendered as text, never as HTML, including text written by agents.
 
-### M14c. Admin and delivery (needs M12)
+M14 is complete: M14-13 (journeys, accessibility, small screens) is in `web/e2e/` and recorded in [archive/r3-completed.md](../archive/r3-completed.md).
 
-| ID | Task | Files | Done when | Level, size | After |
-| --- | --- | --- | --- | --- | --- |
+--- | --- | --- | --- | --- | --- |
 | M14-13 | **Journeys, accessibility, and small screens.** The end-to-end journeys listed under M14 in [milestones.md](../milestones.md); keyboard navigation and labelled controls on the core flows; list, detail, and approvals usable at phone width; a cross-tenant task URL does not load. | `web/e2e/` | All journeys pass in CI | Routine, M | M14-09, M14-11 |
 
 ---

@@ -12,7 +12,7 @@ This folder breaks the open milestones in [milestones.md](../milestones.md) into
 
 Open work:
 
-- [r3-clients.md](r3-clients.md): M14-13 and M15-01 to M15-05, 6 tasks.
+- [r3-clients.md](r3-clients.md): M15-01 to M15-05, 5 tasks.
 - M0-07, the check against a real AgentPulse: section 2 below.
 
 Finished task lists, the record of what was built, and superseded documents are in [docs/archive](../archive/README.md).
@@ -77,7 +77,7 @@ Points the architecture leaves open that still need an owner's confirmation, a r
 
 ## 4. Order of work
 
-M14-13 and M15 are independent of each other. M0-07 runs when AgentPulse slices 40a to 40d ship; it blocks nothing else.
+M15 is the remaining R3 work. M0-07 runs when AgentPulse slices 40a to 40d ship; it blocks nothing else.
 
 One milestone is finished only when every exit criterion in [milestones.md](../milestones.md) passes, not when its task list is ticked off.
 
@@ -125,7 +125,7 @@ Update this table as milestones close. M1 to M13 are done; see the [implementati
 | Milestone | Tasks | Status |
 | --- | --- | --- |
 | M0 Foundation | 7 | Done except M0-07, which runs against a real AgentPulse when its slices 40a to 40d ship (O1) |
-| M14 Web frontend (R3) | 13 | In progress. M14-01 to M14-12 are done. M14-13 (journeys, accessibility, small screens) remains |
+| M14 Web frontend (R3) | 13 | Done. M14-01 to M14-13 are done: keyboard, labelled-control, and phone-width browser tests are in `web/e2e/a11y.spec.ts` and `mobile.spec.ts` |
 | M15 Python SDK | 5 | Not started |
 
 ## 8. Departures found during implementation

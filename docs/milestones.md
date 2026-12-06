@@ -8,7 +8,7 @@ This file holds the open work only. M0 to M13 are done; their deliverables and e
 
 | Work | State |
 | --- | --- |
-| M14 (**R3**) | In progress. M14a, M14b, and the admin pages and embedded build of M14c are done. Task M14-13 (journeys, accessibility, small screens) remains |
+| M14 (**R3**) | Done (2026-12-06), including the journeys, keyboard, labelled-control, and phone-width browser tests (M14-13) |
 | M15 (**R3**) | Not started |
 | M0-07 | Waiting: runs the client and webhook tests against a real AgentPulse once its slices 40a to 40d ship (owner action O1, [blockers.md](blockers.md)). M2, M3, M10, M11, and M14-06 are signed off against the mock until then |
 
@@ -19,10 +19,10 @@ This file holds the open work only. M0 to M13 are done; their deliverables and e
 | R1: Attention-aware task service | M0 to M4 | Foundation, domain model, outbox and AgentPulse client, REST API and admin bridge, observability (v0.1.0 to v0.3.0) | Done, except M0-07 (waits on AgentPulse, owner action O1) | [archive](archive/milestones-completed.md) |
 | R2: Agentic task plane | M5 to M11 | Agent runtime, human approval, triage, decomposer, blocker, digest, and learning agents | Done; AgentPulse sign-off waits on M0-07 | [archive](archive/milestones-completed.md) |
 | R3: Clients and portability | M12, M13 | Contract and conformance suite, `taskctl` CLI | Done | [archive](archive/milestones-completed.md) |
-| R3 | M14 | Web frontend | In progress: M14-13 remains | Below |
+| R3 | M14 | Web frontend | Done | Below |
 | R3 | M15 | Python SDK | Not started | Below |
 
-Order of remaining work: M14-13, then M15 (independent of each other; M15 only needs M12). M0-07 and owner actions O1 and O3 happen outside the codebase.
+Remaining work: M15 (needs only M12). M0-07 and owner actions O1 and O3 happen outside the codebase.
 
 ## Overview
 
