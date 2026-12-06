@@ -119,6 +119,51 @@ jobs:
       - name: Browser tests
         run: npm run e2e
 
+  # The Python SDK (M15). Its models are generated from the contract: a
+  # contract change without regenerated models leaves a difference and fails
+  # here. The integration tests build and start a server from this checkout
+  # (sdk/python/tests/conftest.py), each run in a throwaway database.
+  sdk:
+    name: Python SDK
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taskify
+          POSTGRES_PASSWORD: taskify
+          POSTGRES_DB: taskify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U taskify -d taskify"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      E2E_DATABASE_URL: postgres://taskify:taskify@localhost:5432/taskify?sslmode=disable
+    defaults:
+      run:
+        working-directory: sdk/python
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - name: Generated models are current
+        run: |
+          bash scripts/generate.sh
+          git diff --exit-code -- src/taskify/_generated
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy
+      - name: Tests
+        run: pytest
+
   # Every merge to main is versioned and released once the tests pass.
   # See docs/releasing.md.
   release:
