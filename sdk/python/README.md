@@ -21,14 +21,14 @@ client = TaskifyClient("https://taskify.example", token=token)
 
 task = client.tasks.create(workspace_id="ws1", title="Fix checkout crash on staging", priority="p2_high")
 
-for t in client.tasks.list(status="blocked"):   # follows cursors as you iterate
+for t in client.tasks.list(status="blocked"):  # follows cursors as you iterate
     print(t.id, t.title)
 
 try:
-    task = client.tasks.update(task, priority="p1_critical")   # sends task.version as If-Match
+    task = client.tasks.update(task, priority="p1_critical")  # sends task.version as If-Match
 except VersionConflictError as e:
     print("someone else changed it; server is at version", e.current_version)
-    task = client.tasks.get(str(task.id))   # then decide what to do. Nothing is retried.
+    task = client.tasks.get(str(task.id))  # then decide what to do. Nothing is retried.
 
 client.comments.add(str(task.id), "Looking into it")
 client.tasks.complete(task)
@@ -38,7 +38,7 @@ Decomposition runs in the background on the server:
 
 ```python
 job = client.tasks.decompose(str(task.id))
-job.wait(timeout=60)                 # polls until the job leaves pending and running
+job.wait(timeout=60)  # polls until the job leaves pending and running
 for s in client.tasks.subtasks(str(task.id)):
     print(s.task.title, s.depends_on)
 ```
