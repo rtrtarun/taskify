@@ -42,3 +42,12 @@ web/node_modules/
 web/dist/
 web/playwright-report/
 web/test-results/
+
+# Python SDK (M15)
+sdk/python/.venv/
+sdk/python/.mypy_cache/
+sdk/python/.ruff_cache/
+sdk/python/.pytest_cache/
+sdk/python/*.egg-info/
+sdk/python/dist/
+__pycache__/

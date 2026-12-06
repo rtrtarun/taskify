@@ -9,7 +9,7 @@ This file holds the open work only. M0 to M13 are done; their deliverables and e
 | Work | State |
 | --- | --- |
 | M14 (**R3**) | Done (2026-12-06), including the journeys, keyboard, labelled-control, and phone-width browser tests (M14-13) |
-| M15 (**R3**) | Not started |
+| M15 (**R3**) | Done (2026-12-06): `sdk/python`, sync and async, with a CI job. Reserving `taskify-sdk` on the public index (O3) is the owner's |
 | M0-07 | Waiting: runs the client and webhook tests against a real AgentPulse once its slices 40a to 40d ship (owner action O1, [blockers.md](blockers.md)). M2, M3, M10, M11, and M14-06 are signed off against the mock until then |
 
 ## The whole plan at a glance
@@ -20,9 +20,9 @@ This file holds the open work only. M0 to M13 are done; their deliverables and e
 | R2: Agentic task plane | M5 to M11 | Agent runtime, human approval, triage, decomposer, blocker, digest, and learning agents | Done; AgentPulse sign-off waits on M0-07 | [archive](archive/milestones-completed.md) |
 | R3: Clients and portability | M12, M13 | Contract and conformance suite, `taskctl` CLI | Done | [archive](archive/milestones-completed.md) |
 | R3 | M14 | Web frontend | Done | Below |
-| R3 | M15 | Python SDK | Not started | Below |
+| R3 | M15 | Python SDK | Done | Below |
 
-Remaining work: M15 (needs only M12). M0-07 and owner actions O1 and O3 happen outside the codebase.
+Remaining work: none in the code. M0-07 and owner actions O1 and O3 are outside it. M0-07 and owner actions O1 and O3 happen outside the codebase.
 
 ## Overview
 
