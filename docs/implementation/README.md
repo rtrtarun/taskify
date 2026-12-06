@@ -73,7 +73,7 @@ Points the architecture leaves open that still need an owner's confirmation, a r
 | G10 | Who may approve or reject a proposal | The task's assignee, its creator, or an admin. Anyone else gets `403`. | Yes |
 | G16 | The learning agent "reads AgentPulse feedback analytics", but no endpoint is named | Resolved by [blockers.md](../blockers.md) R7: `GET /v1/analytics/feedback?tenantId=&since=`. The job runs weekly: one per tenant per ISO week (D55). | Resolved (R7, D54 to D58); run against a real AgentPulse in M0-07 |
 | G17 | No identity provider is named and Taskify has no login endpoint | Owner action O2, deferred (decision 38). Development uses `cmd/devtoken`. | Deferred by the owner |
-| G23 | A person adding a dependency is mentioned in architecture section 4.3, but section 5.4 has no endpoint for it | Only the service operation exists until an endpoint is specified (rule 12: not built ad hoc). | Needs a decision |
+| G23 | A person adding a dependency is mentioned in architecture section 4.3, but section 5.4 has no endpoint for it | Only the service operation exists until an endpoint is specified (rule 12: not built ad hoc). | Decided 2026-12-06: edit on the waiting task, view on the other (architecture decision 43). Endpoint spec is milestones F4 |
 
 ## 4. Order of work
 
