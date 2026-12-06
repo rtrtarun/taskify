@@ -160,7 +160,7 @@ function Loaded({ task }: { task: TaskDetail }) {
 
       <div className="actions" role="group" aria-label="Task actions">
         {open && (
-          <button type="button" onClick={() => act(complete)} disabled={complete.isPending}>
+          <button type="button" className="primary" onClick={() => act(complete)} disabled={complete.isPending}>
             Complete
           </button>
         )}

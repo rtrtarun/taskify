@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
-import { PRIORITY_LABEL, STATUS_LABEL, type Task } from "../../api/tasks";
+import type { Task } from "../../api/tasks";
+import { PriorityBadge, StatusBadge } from "../../components/Badge";
 
 export default function TaskList({ tasks }: { tasks: Task[] }) {
   return (
+    <div className="table-card">
     <table className="tasks">
       <thead>
         <tr>
@@ -19,8 +21,12 @@ export default function TaskList({ tasks }: { tasks: Task[] }) {
             <td>
               <Link to={`/tasks/${t.id}`}>{t.title}</Link>
             </td>
-            <td>{STATUS_LABEL[t.status]}</td>
-            <td>{PRIORITY_LABEL[t.priority]}</td>
+            <td>
+              <StatusBadge status={t.status} />
+            </td>
+            <td>
+              <PriorityBadge priority={t.priority} />
+            </td>
             <td>{t.assignee_id ?? "Unassigned"}</td>
             <td>
               <time dateTime={t.updated_at}>{new Date(t.updated_at).toLocaleString()}</time>
@@ -29,5 +35,6 @@ export default function TaskList({ tasks }: { tasks: Task[] }) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }

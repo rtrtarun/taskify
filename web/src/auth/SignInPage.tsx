@@ -54,7 +54,7 @@ export default function SignInPage() {
       {__DEMO__ && (
         <section aria-label="Demo sign-in">
           <p>This is a demo with sample data. Pick a role to look around; nothing leaves your browser.</p>
-          <button type="button" disabled={busy} onClick={() => void demo("member")}>
+          <button type="button" className="primary" disabled={busy} onClick={() => void demo("member")}>
             Explore as a member
           </button>{" "}
           <button type="button" disabled={busy} onClick={() => void demo("admin")}>

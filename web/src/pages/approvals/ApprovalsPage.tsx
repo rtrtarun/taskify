@@ -142,10 +142,10 @@ function ProposalCard({ job, busy, onDecide }: { job: AgentJob; busy: boolean; o
       {proposals.length === 0 && <p>This proposal lists no changes.</p>}
 
       <div className="actions" role="group" aria-label="Decide">
-        <button type="button" onClick={() => onDecide(title, "approve")} disabled={busy}>
+        <button type="button" className="primary" onClick={() => onDecide(title, "approve")} disabled={busy}>
           Approve
         </button>
-        <button type="button" onClick={() => onDecide(title, "reject")} disabled={busy}>
+        <button type="button" className="danger" onClick={() => onDecide(title, "reject")} disabled={busy}>
           Reject
         </button>
       </div>

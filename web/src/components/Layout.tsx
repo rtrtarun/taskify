@@ -8,7 +8,7 @@ export default function Layout() {
   return (
     <>
       <header className="topbar">
-        <strong>Taskify</strong>
+        <strong className="brand">Taskify</strong>
         <nav aria-label="Main">
           <NavLink to="/tasks">Tasks</NavLink>
           <NavLink to="/approvals">Approvals</NavLink>
@@ -19,7 +19,7 @@ export default function Layout() {
         <span className="who">
           {identity?.userId} ({identity?.tenantId}, {identity?.role})
         </span>
-        <button type="button" onClick={signOut}>
+        <button type="button" className="ghost" onClick={signOut}>
           Sign out
         </button>
       </header>

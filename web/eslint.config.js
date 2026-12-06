@@ -4,7 +4,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", "node_modules", "playwright-report", "test-results", "src/api/schema.d.ts"] },
+  { ignores: ["dist", "dist-demo", "node_modules", "playwright-report", "test-results", "src/api/schema.d.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -17,6 +17,11 @@ export default tseslint.config(
       // Task and comment text is always text, never HTML.
       "no-restricted-properties": ["error", { property: "innerHTML", message: "Render text, never HTML." }],
     },
+  },
+  {
+    // Build-time helper scripts run in Node.
+    files: ["scripts/**/*.mjs"],
+    languageOptions: { globals: globals.node },
   },
   {
     // Rendering text through dangerouslySetInnerHTML is banned everywhere.
