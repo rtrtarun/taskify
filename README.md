@@ -404,7 +404,7 @@ LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5-coder:7b go test ./test
 1. **Real AgentPulse check** (M0-07), once AgentPulse ships its `/v1/` API.
 2. **Choose an identity provider** (owner action O2): until then `taskctl login` and the web sign-in take a development token.
 
-Not scheduled: live updates over Server-Sent Events, an endpoint for a person to add a dependency, public SDK wheels at v1.0, and SDKs for other languages.
+Planned next (not scheduled): an inspector drawer, an approvals split-pane, keyboard task actions, an endpoint for a person to add a dependency, quiet hours and mutes, live updates over Server-Sent Events, public SDK wheels at v1.0, and SDKs for other languages. See [docs/milestones.md](docs/milestones.md).
 
 **Known issues**
 
