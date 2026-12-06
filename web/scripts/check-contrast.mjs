@@ -9,9 +9,10 @@ function tokens(block) {
   for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-fA-F]{6})\s*;/g)) out[m[1]] = m[2];
   return out;
 }
-const light = tokens(css.slice(css.indexOf(":root"), css.indexOf("@media (prefers-color-scheme: dark)")));
-const darkBlock = css.slice(css.indexOf("@media (prefers-color-scheme: dark)"));
-const dark = { ...light, ...tokens(darkBlock.slice(0, darkBlock.indexOf("}\n}") + 1)) };
+const MEDIA = "@media (prefers-color-scheme: light)";
+const dark = tokens(css.slice(css.indexOf(":root"), css.indexOf(MEDIA)));
+const lightBlock = css.slice(css.indexOf(MEDIA));
+const light = { ...dark, ...tokens(lightBlock.slice(0, lightBlock.indexOf("}\n}") + 1)) };
 
 const lum = (hex) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
