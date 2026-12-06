@@ -1502,6 +1502,9 @@ Decisions 1 to 26 were made by the project owner on 2026-11-11, and decisions 27
 | 38 | Identity provider (O2) | Deferred. Development tokens are used until one is chosen. | 9.5, 9.6; O2 |
 | 39 | Who sees an agent job | By kind: a job on a task, any member of the tenant; a brief, only its person and admins; a tenant-wide job, admins only; otherwise `404`. | 5.4; D61 |
 | 40 | Casing of the admin learning endpoints | `snake_case`, like the rest of the API. | 5.4; D58, D59 |
+| 41 | Deleting a task | No per-task hard delete. Archive and restore (`archived_at`) is the user-facing delete. An admin-only purge of one tenant's archived tasks is reserved for a compliance or erasure need and is not built. | 4.3; milestones F6 |
+| 42 | Where notification preferences live | In AgentPulse (`/v1/tenants/{tenantId}/users/{userId}/preferences`), reached through a Taskify proxy. The browser never calls AgentPulse. | 5.5; milestones F5 |
+| 43 | Who may add a dependency by hand | The caller must be able to edit the waiting task and see the task it waits on. | 4.3; milestones F4, G23 |
 
 ### 8.2 Open
 
