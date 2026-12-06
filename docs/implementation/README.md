@@ -128,6 +128,9 @@ Update this table as milestones close. M1 to M13 are done; see the [implementati
 | M0 Foundation | 7 | Done except M0-07, which runs against a real AgentPulse when its slices 40a to 40d ship (O1) |
 | M14 Web frontend (R3) | 13 | Done. M14-01 to M14-13 are done: keyboard, labelled-control, and phone-width browser tests are in `web/e2e/a11y.spec.ts` and `mobile.spec.ts` |
 | M15 Python SDK | 5 | Done: `sdk/python`, with a CI job. Reserving `taskify-sdk` on the public index is owner action O3 |
+| M16 Web workspace (F1 to F3) | to be written | Planned, web only: inspector drawer, approvals split-pane, keyboard task actions. Can start now |
+| M17 Dependencies and live updates (F4, F7) | to be written | Planned: contract first, then server, CLI, SDK, web. F7 follows F4 |
+| M18 Notification preferences (F5) | to be written | Planned: waits for AgentPulse slice 40a-4a and M0-07 |
 
 ## 8. Departures found during implementation
 

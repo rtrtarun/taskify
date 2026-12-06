@@ -41,6 +41,8 @@ What we want to build after R3, in the order we would build it. Each item says w
 
 ### Build order
 
+The milestone numbers are reserved in [implementation/README.md](implementation/README.md): **M16** is F1 to F3, **M17** is F4 and F7, and **M18** is F5. F6 is not built, and F8 and F9 wait on the owner and on demand. Their tasks are written when each one starts.
+
 1. **Web only: F1, then F2 and F3.** No contract change, so it can start now while AgentPulse finishes slices 40a to 40d.
 2. **Contract and clients: F4, then F7.** The contract changes first, and the Go client, frontend types, and Python SDK are regenerated in the same pull request (the M12 rule below).
 3. **AgentPulse: F5 with M0-07.** Promote F5 when AgentPulse's slice 40a-4a merges, and run the M0-07 live check once slices 40a to 40d land.
