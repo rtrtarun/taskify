@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchTaskList, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Priority, type Task, type TaskFilters, type TaskStatus } from "../../api/tasks";
 import ErrorMessage, { describeError } from "../../components/ErrorMessage";
@@ -72,6 +72,11 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
     setWorkspace((w) => w || defaultWorkspace);
   }, [defaultWorkspace]);
   const create = useCreateTask();
+  const titleInput = useRef<HTMLInputElement>(null);
+  const wantsNew = params.get("new") === "1";
+  useEffect(() => {
+    if (wantsNew) titleInput.current?.focus();
+  }, [wantsNew]);
   const move = useMoveTask();
 
   function add(e: FormEvent) {
@@ -89,7 +94,7 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
       <form onSubmit={add} className="quick-add" aria-label="Add a task">
         <label>
           Title
-          <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
+          <input ref={titleInput} value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} />
         </label>
         <label>
           Workspace

@@ -137,7 +137,7 @@ These features were added after the two source documents. They make Taskify usab
 
 ### C4. Web frontend
 
-- **What it is:** A browser application with a task list and board, a task detail page (comments, subtasks, dependency graph, and a timeline of what agents did and why), an in-app notification feed, an approvals inbox for agent proposals, the morning brief, and admin pages for learning suggestions, rules, agent run history, and failed notifications.
+- **What it is:** A browser application with a task list and board, a task detail page (comments, subtasks, dependency graph, and a timeline of what agents did and why), an in-app notification feed, an approvals inbox for agent proposals, the morning brief, and admin pages for learning suggestions, rules, agent run history, and failed notifications. It is dark by default with a light theme, laid out as a left rail and a top bar, and driven from the keyboard: a command palette (`Ctrl/Cmd+K`), `C` to add a task, and `G` chords to move between screens. It reflows to a single column on a phone.
 - **Why it helps:** Most users will never call an API. The frontend is also where the agent layer becomes trustworthy: people can see each agent change with its reasoning, and approve or reject proposals in one place instead of only from a notification.
 
 ## Who benefits

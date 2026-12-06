@@ -35,4 +35,10 @@ The demo server answers the routes the screens use, with the contract's status c
 
 ## Design system
 
-Colours, spacing and type are CSS tokens at the top of `src/styles.css`, with a dark set under `prefers-color-scheme`. The layout is mobile-first and reflows at 40rem. `npm run contrast` checks every text and background pair of the palette against WCAG AA in both themes; run it after changing a token.
+A keyboard-first, high-density workspace, dark by default with a matching light set for `prefers-color-scheme: light`.
+
+- **Tokens:** every colour, radius and size is a CSS token at the top of `src/styles.css` (canvas `#0b0d10`, cards `#12151b`, hairlines `#1f242d`; red for blocked and critical, blue for active, green for completed and approve, amber for held). Body text is 13px on desktop (15px on a phone), rows are 36px, and ids and times use the mono font.
+- **Contrast:** `npm run contrast` checks 56 text and background pairs against WCAG AA in both themes. Two spec colours were adjusted to pass it: the muted text is `#94a0b4` rather than `#64748b`, and the primary button is `#2563eb` rather than `#3b82f6`, since both fall below 4.5:1 with the specified backgrounds. Run it after changing a token.
+- **Shell:** a 220px left rail (collapses to 56px, remembered in `localStorage`) with the workspace name and a live count of approvals waiting, and a 48px top bar. Below 48rem the rail becomes a strip of links across the top.
+- **Keyboard:** `Ctrl/Cmd+K` opens the command palette (create task, go to a screen, show the board, my tasks, blocked tasks, toggle the sidebar, sign out). `C` starts a new task, and `G` then `T`, `A`, `B` or `N` goes to Tasks, Approvals, Brief or Notifications. Keys typed into a field, or while a dialog is open, are left alone.
+- **Not built yet:** the right-hand inspector drawer, the split-pane approvals queue with `A`/`R`/`S` shortcuts, link-a-dependency editing (the API only reads dependencies), per-event mutes and quiet hours (no endpoint), and task deletion. See [docs/milestones.md](../docs/milestones.md).

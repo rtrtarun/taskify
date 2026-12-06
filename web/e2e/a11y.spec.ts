@@ -90,7 +90,7 @@ test("a board card moves with its keyboard control, and the main navigation foll
   const names = ["Tasks"];
   for (let i = 0; i < 3; i++) {
     await page.keyboard.press("Tab");
-    names.push((await page.evaluate(() => document.activeElement?.textContent ?? "")).trim());
+    names.push((await page.evaluate(() => document.activeElement?.querySelector(".label")?.textContent ?? "")).trim());
   }
   expect(names).toEqual(["Tasks", "Approvals", "Brief", "Notifications"]);
 });

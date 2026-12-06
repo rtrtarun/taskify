@@ -22,6 +22,7 @@ Named in the design as later work, with no date and no milestone. Each needs a d
 | --- | --- | --- |
 | Live updates, phase 2 | Server-Sent Events on `GET /api/v1/events`, in place of polling | [architecture.md](architecture.md) section 9.6, decision 14 |
 | Adding a dependency by hand | An endpoint for a person to add a dependency; agents and the service already can (gap G23) | [implementation/README.md](implementation/README.md) section 3 |
+| Workspace UI, remaining parts | The right-hand inspector drawer, a split-pane approvals queue with `A`/`R`/`S` shortcuts, per-event mutes and quiet hours (needs an endpoint), and task deletion. The shell, palette, shortcuts, and dark theme are built | [web/README.md](../web/README.md) design system |
 | Public SDK wheels | Publishing `taskify-sdk` to the public index at v1.0, once the REST contract is stable | [architecture.md](architecture.md) decision 21 |
 | Other client languages | A generated SDK for another language, from the same contract | [architecture.md](architecture.md) section 9.7 |
 
