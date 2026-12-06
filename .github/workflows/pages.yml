@@ -1,0 +1,68 @@
+name: Deploy web demo to GitHub Pages
+
+# Publishes the web app as a static demo: sample data in the browser, no
+# server (web/src/demo). A visitor picks a role on the sign-in page and
+# explores every screen; nothing leaves their browser, and a reload starts over.
+#
+# One-time setup: repository Settings > Pages > Source: GitHub Actions.
+# The site is at https://<owner>.github.io/<repository>/.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "contract/openapi.yaml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build the demo
+        run: npm run build
+        env:
+          VITE_DEMO: "true"
+          # A project site is served from /<repository>/.
+          VITE_BASE: /${{ github.event.repository.name }}/
+      # Pages answers an unknown path with 404.html. Serving the app there
+      # lets a link to /<repository>/tasks open the app, which sends the
+      # visitor to sign-in.
+      - name: Single-page fallback
+        run: cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

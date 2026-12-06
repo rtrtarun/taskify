@@ -42,6 +42,7 @@ web/node_modules/
 web/dist/
 web/playwright-report/
 web/test-results/
+web/dist-demo/
 
 # Python SDK (M15)
 sdk/python/.venv/

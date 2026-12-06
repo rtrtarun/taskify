@@ -19,3 +19,16 @@ Task and comment text is always rendered as text; the lint rules ban `innerHTML`
 ## Sign-in
 
 Until an identity provider is chosen (O2) the app takes a development token from `make dev-token` (`cmd/devtoken`). The token is kept in memory only, so a reload signs the user out.
+
+## Demo (GitHub Pages)
+
+`VITE_DEMO=true` builds a demo that needs no server: the API client sends its requests to an in-memory stand-in (`src/demo/`) with sample tasks, agent proposals, notifications, and admin data, and the sign-in page offers "Explore as a member" and "Explore as an admin". Nothing leaves the browser, and a reload starts over. The demo code is left out of every other build.
+
+```bash
+VITE_DEMO=true VITE_BASE=/taskify/ npm run build   # on Windows, set the variables first
+npm run e2e:demo                                   # builds and tests it, as Pages publishes it
+```
+
+`.github/workflows/pages.yml` publishes it on every merge to `main` that touches `web/` or the contract. One-time setup: repository Settings, Pages, Source: GitHub Actions. The site is at `https://<owner>.github.io/<repository>/`.
+
+The demo server answers the routes the screens use, with the contract's status codes and error bodies (`If-Match` conflicts, stale proposals, `403` for a member on admin routes). When a screen starts using a new endpoint, add it to `src/demo/server.ts`, and its sample data to `src/demo/seed.ts`; the seed is typed against the contract, so a contract change that breaks it fails `npm run typecheck`.
