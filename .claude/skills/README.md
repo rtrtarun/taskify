@@ -5,7 +5,7 @@ Reference guides and workflows for contributors and AI agents. Each folder holds
 | Skill | Use when |
 | --- | --- |
 | [verify](verify/SKILL.md) | Running the definition-of-done checks locally |
-| [task](task/SKILL.md) | Handing a task ID (M14-13, M15-01, ...) to the implementer |
+| [task](task/SKILL.md) | Handing a task ID (for example M0-07) to the implementer |
 | [open-pr](open-pr/SKILL.md) | Pushing a branch and opening a PR without merging |
 | [golang-pro](golang-pro/SKILL.md) | Writing Go: concurrency, interfaces, generics, testing, performance |
 | [tarun-code-review](tarun-code-review/SKILL.md) | Reviewing a diff or PR. Its checklist is Python-flavoured: apply the Go equivalents and mark Python-only items N/A |
