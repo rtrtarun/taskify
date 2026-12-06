@@ -17,9 +17,13 @@ function contractVersion(): string {
   return v;
 }
 
+// VITE_BASE is the path the app is served from; GitHub Pages serves a project
+// site from /<repository>/. VITE_DEMO=true builds the demo: sample data in the
+// browser, no server (src/demo).
 export default defineConfig({
+  base: process.env.VITE_BASE || "/",
   plugins: [react()],
-  define: { __API_VERSION__: JSON.stringify(contractVersion()) },
+  define: { __API_VERSION__: JSON.stringify(contractVersion()), __DEMO__: JSON.stringify(process.env.VITE_DEMO === "true") },
   server: { proxy: { "/api": target } },
   preview: { proxy: { "/api": target } },
   test: {

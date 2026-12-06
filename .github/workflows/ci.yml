@@ -118,6 +118,9 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Browser tests
         run: npm run e2e
+      # The demo build published on GitHub Pages (sample data, no server).
+      - name: Demo browser tests
+        run: npm run e2e:demo
 
   # The Python SDK (M15). Its models are generated from the contract: a
   # contract change without regenerated models leaves a difference and fails

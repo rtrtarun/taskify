@@ -31,11 +31,37 @@ export default function SignInPage() {
     }
   }
 
+  async function demo(role: "admin" | "member") {
+    if (!__DEMO__) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { demoToken } = await import("../demo/server");
+      await signIn(demoToken(role));
+      navigate(from, { replace: true });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="signin">
       <h1>Taskify</h1>
       <h2>Sign in</h2>
       {notice && <p role="status">{notice}</p>}
+      {__DEMO__ && (
+        <section aria-label="Demo sign-in">
+          <p>This is a demo with sample data. Pick a role to look around; nothing leaves your browser.</p>
+          <button type="button" disabled={busy} onClick={() => void demo("member")}>
+            Explore as a member
+          </button>{" "}
+          <button type="button" disabled={busy} onClick={() => void demo("admin")}>
+            Explore as an admin
+          </button>
+        </section>
+      )}
       <form onSubmit={submit}>
         <label htmlFor="token">Development token</label>
         <textarea

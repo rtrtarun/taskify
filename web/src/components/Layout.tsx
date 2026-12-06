@@ -23,6 +23,11 @@ export default function Layout() {
           Sign out
         </button>
       </header>
+      {__DEMO__ && (
+        <p role="status" className="notice">
+          This is a demo with sample data. It runs entirely in your browser, nothing is sent anywhere, and a reload starts over.
+        </p>
+      )}
       {newer && (
         <p role="status" className="notice">
           The server is newer than this app (API {newer}, app built for {BUILT_API_VERSION}). Reload the page to get the latest version.

@@ -56,7 +56,12 @@ const authMiddleware: Middleware = {
 
 /** The typed client. Paths already carry the /api/v1 prefix. */
 // The fetch is looked up on each call so tests can replace it.
-export const api = createClient<paths>({ baseUrl: globalThis.location?.origin ?? "http://localhost", fetch: (request) => globalThis.fetch(request) });
+// In the demo build the requests go to an in-memory server instead (src/demo);
+// the branch is removed from every other build.
+export const api = createClient<paths>({
+  baseUrl: globalThis.location?.origin ?? "http://localhost",
+  fetch: (request) => (__DEMO__ ? import("../demo/server").then((m) => m.demoFetch(request)) : globalThis.fetch(request)),
+});
 api.use(authMiddleware);
 
 /**
