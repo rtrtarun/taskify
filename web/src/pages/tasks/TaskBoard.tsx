@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BOARD_STATUSES, PRIORITY_LABEL, STATUS_LABEL, type Task, type TaskStatus } from "../../api/tasks";
+import { BOARD_STATUSES, STATUS_LABEL, type Task, type TaskStatus } from "../../api/tasks";
+import { PriorityBadge } from "../../components/Badge";
 
 interface Props {
   tasks: Task[];
@@ -23,6 +24,7 @@ export default function TaskBoard({ tasks, onMove }: Props) {
         return (
           <section
             key={status}
+            data-status={status}
             aria-labelledby={`col-${status}`}
             className={over === status ? "column over" : "column"}
             onDragOver={(e) => {
@@ -45,7 +47,7 @@ export default function TaskBoard({ tasks, onMove }: Props) {
                 <li key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}>
                   <Link to={`/tasks/${t.id}`}>{t.title}</Link>
                   <div className="meta">
-                    {PRIORITY_LABEL[t.priority]} - {t.assignee_id ?? "Unassigned"}
+                    <PriorityBadge priority={t.priority} /> <span>{t.assignee_id ?? "Unassigned"}</span>
                   </div>
                   <select value={t.status} onChange={(e) => onMove(t, e.target.value as TaskStatus)} aria-label={`Move ${t.title} to`}>
                     {BOARD_STATUSES.map((s) => (

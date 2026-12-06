@@ -37,7 +37,7 @@ export default function Subtasks({ taskId, taskStatus, pollMs, jobPollMs }: { ta
       <h2 id="subtasks-h">Subtasks</h2>
 
       <div className="actions" role="group" aria-label="Decompose">
-        <button type="button" onClick={() => decompose.mutate()} disabled={busy || finished}>
+        <button type="button" className="primary" onClick={() => decompose.mutate()} disabled={busy || finished}>
           Decompose
         </button>
       </div>

@@ -32,3 +32,7 @@ npm run e2e:demo                                   # builds and tests it, as Pag
 `.github/workflows/pages.yml` publishes it on every merge to `main` that touches `web/` or the contract. One-time setup: repository Settings, Pages, Source: GitHub Actions. The site is at `https://<owner>.github.io/<repository>/`.
 
 The demo server answers the routes the screens use, with the contract's status codes and error bodies (`If-Match` conflicts, stale proposals, `403` for a member on admin routes). When a screen starts using a new endpoint, add it to `src/demo/server.ts`, and its sample data to `src/demo/seed.ts`; the seed is typed against the contract, so a contract change that breaks it fails `npm run typecheck`.
+
+## Design system
+
+Colours, spacing and type are CSS tokens at the top of `src/styles.css`, with a dark set under `prefers-color-scheme`. The layout is mobile-first and reflows at 40rem. `npm run contrast` checks every text and background pair of the palette against WCAG AA in both themes; run it after changing a token.
