@@ -1,6 +1,6 @@
 # Completed R3 tasks: M12, M13, M14a, M14b, M14-11, and M14-12
 
-> **Archived.** These tasks are done. The open ones (M14-13 and M15) are in [r3-clients.md](../implementation/r3-clients.md); the rules every task follows are in [implementation/README.md](../implementation/README.md).
+> **Archived.** These tasks are done. R3 is complete, so no task list is open; the rules every task follows are in [implementation/README.md](../implementation/README.md).
 
 ## M12. Contract and conformance suite (done)
 

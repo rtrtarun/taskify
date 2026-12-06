@@ -12,7 +12,7 @@ This folder breaks the open milestones in [milestones.md](../milestones.md) into
 
 Open work:
 
-- No open R3 tasks. [r3-clients.md](r3-clients.md) holds the rules every client follows.
+- No open tasks in the code. R3 is done; the finished task lists are in the archive.
 - M0-07, the check against a real AgentPulse: section 2 below.
 
 Finished task lists, the record of what was built, and superseded documents are in [docs/archive](../archive/README.md).
@@ -117,6 +117,7 @@ For a Careful task, add: "Explain how the code behaves when two replicas run thi
 10. **Commit messages follow Conventional Commits** (`feat:`, `fix:`, `docs:`, ...): they decide the next release version. See [releasing.md](../releasing.md). Commit messages carry no `Co-Authored-By` trailer.
 11. **From M12 onward**, a change to an endpoint, event, or tool is made in `contract/` first, and generated clients are regenerated in the same change.
 12. **Do not widen scope.** A missing prerequisite is reported, not built ad hoc.
+13. **Clients contain no business rules**: no transition checks, no key building, no tier logic. Those stay in the server. Generated code is never edited by hand; CI regenerates it and fails on a difference.
 
 ## 7. Progress
 

@@ -13,7 +13,7 @@
 
 > **Tasks change all day. People should hear about the ones that matter.** Taskify is a multi-tenant task service that hands every notification decision to **AgentPulse**, and runs optional AI agents that tidy tasks while a person stays in control.
 
-Status (2026-11-23): release R1, the attention-aware task service (M0 to M4), and R2, the agentic plane (M5 to M11, plus the AgentPulse alignment), are complete, with all five agents built. M12, the OpenAPI contract and black-box conformance suite, is done. The CLI, web frontend, and Python SDK (M13 to M15) have not started. The AgentPulse contract is agreed with AgentPulse but has so far run only against a mock: [what is verified and what is not](#roadmap-and-known-issues) is written down, not hidden.
+Status (2026-12-06): releases R1, the attention-aware task service (M0 to M4), R2, the agentic plane (M5 to M11, plus the AgentPulse alignment), and R3, the clients (M12 to M15: the contract and conformance suite, the CLI, the web frontend, and the Python SDK), are complete, with all five agents built. The AgentPulse contract is agreed with AgentPulse but has so far run only against a mock: [what is verified and what is not](#roadmap-and-known-issues) is written down, not hidden.
 
 ---
 
@@ -387,7 +387,7 @@ LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5-coder:7b go test ./test
 | --- | --- |
 | [docs/features.md](docs/features.md) | What Taskify does and why |
 | [docs/architecture.md](docs/architecture.md) | How it is built: flows, data model, state machines, decisions |
-| [docs/milestones.md](docs/milestones.md) | The open milestones: status and exit criteria |
+| [docs/milestones.md](docs/milestones.md) | What is left (nothing in the code) and what is not scheduled |
 | [docs/implementation/](docs/implementation/README.md) | Open tasks, open decisions, and rules for contributors |
 | [docs/releasing.md](docs/releasing.md) | Versioning and releases |
 | [docs/benchmarks.md](docs/benchmarks.md) | Measured latency |
@@ -397,13 +397,14 @@ LLM_BASE_URL=http://localhost:11434/v1 LLM_MODEL=qwen2.5-coder:7b go test ./test
 
 ## Roadmap and known issues
 
-**Done:** R1 (M0 to M4), R2 (M5 to M11 and the AgentPulse alignment), M12 (an OpenAPI document, event and tool schemas, and a black-box conformance suite), M13 (the `taskctl` CLI), and the web frontend's screens and embedded build (M14-01 to M14-12).
+**Done:** R1 (M0 to M4), R2 (M5 to M11 and the AgentPulse alignment), and R3: M12 (an OpenAPI document, event and tool schemas, and a black-box conformance suite), M13 (the `taskctl` CLI), M14 (the web frontend, with a demo build that runs on GitHub Pages without a server), and M15 (the Python SDK in `sdk/python`).
 
 **Next** (details in [milestones.md](docs/milestones.md)):
 
-1. **Web frontend** (M14-13): browser journeys, accessibility, and small screens.
-2. **Python SDK** (M15).
-3. **Real AgentPulse check** (M0-07), once AgentPulse ships its `/v1/` API.
+1. **Real AgentPulse check** (M0-07), once AgentPulse ships its `/v1/` API.
+2. **Choose an identity provider** (owner action O2): until then `taskctl login` and the web sign-in take a development token.
+
+Not scheduled: live updates over Server-Sent Events, an endpoint for a person to add a dependency, public SDK wheels at v1.0, and SDKs for other languages.
 
 **Known issues**
 

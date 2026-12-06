@@ -9,7 +9,7 @@ Documents whose work is finished or whose content has been carried into the curr
 | [r1-task-service.md](r1-task-service.md) | The task list for release R1 (M0 to M4), now complete | [implementation/README.md](../implementation/README.md); open task M0-07 is owner action O1 there |
 | [r2-agents.md](r2-agents.md) | The task list for release R2 (M5 to M11, plus task group AP), now complete | [implementation/README.md](../implementation/README.md); final sign-off of the AgentPulse parts is task M0-07, tracked under owner action O1 there |
 | [milestones-completed.md](milestones-completed.md) | Deliverables and exit criteria of M0 to M13 | [milestones.md](../milestones.md), which holds the open milestones |
-| [r3-completed.md](r3-completed.md) | The finished R3 tasks: M12, M13, M14a, M14b, M14-11, M14-12 | [implementation/r3-clients.md](../implementation/r3-clients.md), which holds the open tasks |
+| [r3-completed.md](r3-completed.md) | The finished R3 tasks: M12, M13, M14 (all parts, including M14-13), and M15 | Nothing is open; the rules are in [implementation/README.md](../implementation/README.md) section 6 |
 | [implementation-record.md](implementation-record.md) | Progress, defaults in force (G), and departures D1 to D87 | [implementation/README.md](../implementation/README.md); new departures go in its section 8 |
 
 Where the current documents depart from the proposals, [architecture.md](../architecture.md) section 7 and the [implementation record](implementation-record.md) say how and why.

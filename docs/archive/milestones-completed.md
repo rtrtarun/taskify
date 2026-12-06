@@ -12,8 +12,8 @@
 | M11 (**R2 complete**) | Done. Every M5 to M11 exit criterion has a passing test. Final sign-off of M10, M11, and the other AgentPulse parts waits on M0-07 (owner action O1) |
 | M12 (**R3**) | Done: the OpenAPI contract, the conformance suite, and the list endpoints the clients need |
 | M13 (**R3**) | Done: `taskctl` with the generated Go client, profiles, keychain credentials, task, job, and admin commands, and release builds for Windows, macOS, and Linux |
-| M14 (**R3**) | M14a done: the web app scaffold, development sign-in, task list and board, task detail, the notification feed, and the notifications panel. M14b done: subtasks and the dependency graph, the agent activity timeline, the approvals inbox, and the morning brief page. M14c is not started |
-| M15 (**R3**) | Not started |
+| M14 (**R3**) | Done: sign-in, task list and board, task detail, subtasks and the dependency graph, the agent timeline, approvals, the morning brief, notifications, the admin pages, the embedded build, and the journeys, keyboard, and phone-width tests |
+| M15 (**R3**) | Done: `sdk/python` (`taskify-sdk`), sync and async, with a CI job |
 
 Task-level progress and every departure from the plan are in [implementation/README.md](../implementation/README.md). The work began from a `main.go` that printed a greeting and an uncompilable router stub.
 
@@ -415,3 +415,76 @@ Exit criteria:
 - `taskctl task update` on a stale version exits with the conflict code and prints the current version (test).
 - Credentials are never printed, including with `--verbose` (test).
 - `taskctl job approve` applies a Tier 2 proposal (test; requires M6).
+
+---
+
+## R3 (continued): M14 and M15, finished 2026-12-06
+
+Design detail for this release is in [architecture.md](architecture.md) section 9.
+
+### M14. Web frontend
+
+**Goal:** A person who has never seen the API can manage tasks and supervise agents in a browser. Delivers feature C4.
+
+Suggested split, each part usable on its own:
+
+| Part | Screens | Needs |
+| --- | --- | --- |
+| M14a | Sign-in, task list and board, task detail, comments, create and edit, in-app notifications | M12 |
+| M14b | Subtasks and dependency graph, agent activity timeline, approvals inbox, morning brief | M6, M8, M10 |
+| M14c | Admin: learning suggestions, rules, agent run history, dead-letter queue | M12 |
+
+Deliverables:
+
+- `web/`: React and TypeScript application, with API types generated from `openapi.yaml`.
+- Notification feed proxy: `GET /api/v1/notifications/in-app` and `POST /api/v1/notifications/{id}/ack`, the `notification_acks` table (migration `000005`), and enrichment with task data.
+- Live updates Phase 1: polling with `ETag` and `If-None-Match` on list endpoints, and `updated_since` on the task list. Server-Sent Events are a later phase and not part of this milestone.
+- Deployment: a static build for a CDN or static host with `CORS_ALLOWED_ORIGINS`, and an optional embedded build (`go:embed` behind a build tag, enabled with `SERVE_EMBEDDED_SPA=true`).
+- Optimistic UI for task edits, with a clear conflict message when the server returns `409`.
+- Loading, empty, and error states on every screen.
+- Keyboard navigation and labelled controls on the core task flows.
+- Component tests, and end-to-end browser tests for the main journeys.
+
+Exit criteria:
+
+- End-to-end tests pass for: create a task, edit it, comment, complete it; approve a proposal; reject a proposal; approve a learning suggestion.
+- Two browser sessions editing the same task: the second save shows a conflict and offers a reload, and loses no data silently (test).
+- A user in one tenant cannot load a task URL from another tenant (test).
+- An agent change on the task detail page shows which agent made it and its reasoning.
+- The core task flows work at phone width.
+- The browser makes no request to AgentPulse; a user cannot read another user's notification feed by changing the request (test).
+- With AgentPulse unreachable, the notifications panel shows an error and the task screens still work (test).
+- Acknowledging a notification records it locally and results in one feedback call to AgentPulse, including when the first attempt fails (test).
+- An unchanged task list returns `304` (test).
+- `go build` succeeds without a frontend build present; the embedded binary serves the app and client-side routes at `/` and does not shadow `/api/` (test).
+
+Depends on M0 confirming AgentPulse's in-app feed endpoint and its service authentication. If the feed does not exist, the notifications screen is dropped from M14a and the rest proceeds.
+
+### M15. Python client SDK
+
+**Goal:** Python scripts, pipelines, and agent workflows can use Taskify through a typed client. Delivers feature C2.
+
+Deliverables:
+
+- `sdk/python/` package, distribution name `taskify-sdk`, import name `taskify`: Pydantic models generated from `openapi.yaml`, with a thin hand-written `httpx` client on top, sync and async.
+- Resources for tasks, comments, agent jobs, notifications, and admin.
+- Typed exceptions per error code; `VersionConflictError` carries the current version.
+- Cursor-following iterators; `If-Match` sent automatically on updates; `job.wait()` for decomposition.
+- Retries with backoff for `GET` only.
+- CI: `ruff`, `mypy`, `pytest`, and a check that regenerating the models produces no diff.
+- A README with the Git-tag install command and usage examples.
+
+Exit criteria:
+
+- Tests run against a local Go server and cover create, list with pagination, update, version conflict, comment, complete, decompose and wait, approve.
+- A change to `openapi.yaml` without regenerating the models fails CI.
+- The token is never written to logs or exception messages (test).
+- The package contains no business rules: no transition checks, no key building. Those stay in the server.
+
+Distribution (decision 21): installed from a Git tag and the `sdk/python` subdirectory. No public wheels until v1.0.
+
+The distribution name is `taskify-sdk`, imported as `taskify` (decision 26). Owner action, not part of this milestone: reserve `taskify-sdk` on the public index. Reserving means a public upload under the owner's account.
+
+### Web demo on GitHub Pages (2026-12-06)
+
+The web app also builds as a demo that needs no server (`VITE_DEMO=true`): an in-memory stand-in for the API in `web/src/demo/`, with sample data and a sign-in that offers a member or an admin. `.github/workflows/pages.yml` publishes it on merges to `main` that touch `web/` or the contract, and `npm run e2e:demo` tests it. Not part of any exit criterion; it shows the app without a server.
