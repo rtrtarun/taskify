@@ -1,6 +1,6 @@
 # R2 gap checklist (M12-08)
 
-M12 asks for a list of the agent endpoints, events, and tools still missing from the contract, ticked off as M5 to M11 land. M12 ran after R2 was complete, so nothing is missing: every item below was in the contract when M12 closed, and the open list is empty. `TestR2ChecklistIsEmpty` fails if an unticked item is added here.
+M12 asks for a list of the agent endpoints, events, and tools that are not in the contract yet. Each item gets a tick when M5 to M11 add it. M12 ran after R2 was complete, so nothing is missing. Each item below was in the contract when M12 closed, and the open list is empty. `TestR2ChecklistIsEmpty` fails if you add an item without a tick.
 
 ## Open
 
@@ -17,7 +17,7 @@ Endpoints, in [openapi.yaml](openapi.yaml):
 - [x] `GET /api/v1/admin/learning/suggestions`, `POST .../{id}/decision` (M3, used by M11)
 - [x] `GET` and `PATCH /api/v1/workspaces/{id}/settings` with `agent_settings` (M5)
 - [x] `POST /api/v1/webhooks/agentpulse` with `approve`, `reject`, `unblock`, and `callbackId` (M6, M9, AP-06)
-- [x] The R3 lists the clients need: `GET /agent-jobs`, `/tasks/{id}/subtasks`, `/tasks/{id}/agent-runs`, `/admin/outbox` and replay, `/me`, `id_prefix` (M12-04)
+- [x] The R3 lists that the clients need: `GET /agent-jobs`, `/tasks/{id}/subtasks`, `/tasks/{id}/agent-runs`, `/admin/outbox` and replay, `/me`, `id_prefix` (M12-04)
 
 Events, in [events/](events/):
 
@@ -34,4 +34,4 @@ Tools, in [tools/](tools/):
 - [x] `DraftResolutionComment`, `ReassignTask`, `ShiftDueDate`, `ArchiveTask` (M9)
 - [x] `ProposeNotificationRule` (M11)
 
-Not R2 gaps, and planned elsewhere: `GET /notifications/in-app` and `POST /notifications/{id}/ack` (M14-06), and `GET /events` (later, live updates). They join the contract, first, with their tasks.
+These items are not R2 gaps, and other milestones plan them: `GET /notifications/in-app` and `POST /notifications/{id}/ack` (M14-06), and `GET /events` (later, live updates). Each item goes into the contract first, together with its task.

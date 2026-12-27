@@ -1,44 +1,52 @@
 # Taskify web
 
-React, TypeScript, Vite, TanStack Query, React Router. API types are generated from `contract/openapi.yaml`; never edit `src/api/schema.d.ts` by hand.
+React, TypeScript, Vite, TanStack Query, React Router. The API types come from `contract/openapi.yaml`. Do not edit `src/api/schema.d.ts` by hand.
 
 ```bash
 npm ci
-npm run generate    # regenerate src/api/schema.d.ts after a contract change
+npm run generate    # make src/api/schema.d.ts again after a contract change
 npm run lint && npm run typecheck && npm test
-npm run dev         # proxies /api to API_PROXY_TARGET (default http://localhost:8080)
+npm run dev         # sends /api to API_PROXY_TARGET (default http://localhost:8080)
 npm run e2e         # Playwright; see below
 ```
 
-Task and comment text is always rendered as text; the lint rules ban `innerHTML` and `dangerouslySetInnerHTML`.
+The app always shows task text and comment text as text. The lint rules do not allow `innerHTML` or `dangerouslySetInnerHTML`.
 
 ## Browser tests
 
-`npm run e2e` starts everything from this checkout (`e2e/global-setup.ts`): a throwaway migrated database made by `tools/e2edb` on `E2E_DATABASE_URL` (default: the compose Postgres on `localhost:5433`; the role needs CREATEDB), the mock AgentPulse on `E2E_MOCK_PORT` (9190), the mock model on `E2E_LLM_PORT` (9191, agents are on in the server but off in every workspace until a test turns them on), and the Taskify server on `E2E_API_PORT` (8091), with the app served by `vite preview` on `E2E_WEB_PORT` (4173) proxying `/api` to the server. The database and processes are removed when the run ends. Each test uses a tenant of its own.
+`npm run e2e` starts all the parts from this checkout (`e2e/global-setup.ts`):
+
+- A temporary database with the migrations applied. `tools/e2edb` makes it on `E2E_DATABASE_URL`. The default is the compose Postgres on `localhost:5433`. The role must have CREATEDB.
+- The mock AgentPulse on `E2E_MOCK_PORT` (9190).
+- The mock model on `E2E_LLM_PORT` (9191). Agents are on in the server, but they are off in each workspace until a test turns them on.
+- The Taskify server on `E2E_API_PORT` (8091).
+- The app, which `vite preview` serves on `E2E_WEB_PORT` (4173). It sends `/api` to the server.
+
+When the run ends, the setup removes the database and the processes. Each test uses its own tenant.
 
 ## Sign-in
 
-Until an identity provider is chosen (O2) the app takes a development token from `make dev-token` (`cmd/devtoken`). The token is kept in memory only, so a reload signs the user out.
+Until the owner selects an identity provider (O2), the app accepts a development token from `make dev-token` (`cmd/devtoken`). The app keeps the token in memory only, so a reload signs the user out.
 
 ## Demo (GitHub Pages)
 
-`VITE_DEMO=true` builds a demo that needs no server: the API client sends its requests to an in-memory stand-in (`src/demo/`) with sample tasks, agent proposals, notifications, and admin data, and the sign-in page offers "Explore as a member" and "Explore as an admin". Nothing leaves the browser, and a reload starts over. The demo code is left out of every other build.
+`VITE_DEMO=true` builds a demo that does not need a server. The API client sends its requests to an in-memory stand-in (`src/demo/`). The stand-in has sample tasks, agent proposals, notifications, and admin data. The sign-in page shows "Explore as a member" and "Explore as an admin". No data goes out of the browser, and a reload starts the demo again. The other builds do not include the demo code.
 
 ```bash
 VITE_DEMO=true VITE_BASE=/taskify/ npm run build   # on Windows, set the variables first
 npm run e2e:demo                                   # builds and tests it, as Pages publishes it
 ```
 
-`.github/workflows/pages.yml` publishes it on every merge to `main` that touches `web/` or the contract. One-time setup: repository Settings, Pages, Source: GitHub Actions. The site is at `https://<owner>.github.io/<repository>/`.
+`.github/workflows/pages.yml` publishes the demo after each merge to `main` that changes `web/` or the contract. Do this setup one time: in the repository Settings, open Pages, and set Source to GitHub Actions. The site is at `https://<owner>.github.io/<repository>/`.
 
-The demo server answers the routes the screens use, with the contract's status codes and error bodies (`If-Match` conflicts, stale proposals, `403` for a member on admin routes). When a screen starts using a new endpoint, add it to `src/demo/server.ts`, and its sample data to `src/demo/seed.ts`; the seed is typed against the contract, so a contract change that breaks it fails `npm run typecheck`.
+The demo server answers the routes that the screens use. It gives the status codes and error bodies of the contract (`If-Match` conflicts, stale proposals, `403` for a member on admin routes). When a screen starts to use a new endpoint, add the endpoint to `src/demo/server.ts`. Add its sample data to `src/demo/seed.ts`. The seed has types from the contract. Thus, if a contract change breaks the seed, `npm run typecheck` fails.
 
 ## Design system
 
-A keyboard-first, high-density workspace, dark by default with a matching light set for `prefers-color-scheme: light`.
+The app is a high-density workspace for keyboard users. It is dark by default. A matching light set applies for `prefers-color-scheme: light`.
 
-- **Tokens:** every colour, radius and size is a CSS token at the top of `src/styles.css` (canvas `#0b0d10`, cards `#12151b`, hairlines `#1f242d`; red for blocked and critical, blue for active, green for completed and approve, amber for held). Body text is 13px on desktop (15px on a phone), rows are 36px, and ids and times use the mono font.
-- **Contrast:** `npm run contrast` checks 56 text and background pairs against WCAG AA in both themes. Two spec colours were adjusted to pass it: the muted text is `#94a0b4` rather than `#64748b`, and the primary button is `#2563eb` rather than `#3b82f6`, since both fall below 4.5:1 with the specified backgrounds. Run it after changing a token.
-- **Shell:** a 220px left rail (collapses to 56px, remembered in `localStorage`) with the workspace name and a live count of approvals waiting, and a 48px top bar. Below 48rem the rail becomes a strip of links across the top.
-- **Keyboard:** `Ctrl/Cmd+K` opens the command palette (create task, go to a screen, show the board, my tasks, blocked tasks, toggle the sidebar, sign out). `C` starts a new task, and `G` then `T`, `A`, `B` or `N` goes to Tasks, Approvals, Brief or Notifications. Keys typed into a field, or while a dialog is open, are left alone.
-- **Not built yet:** the inspector drawer (F1), the approvals split-pane (F2), keyboard task actions (F3), linking a dependency by hand (F4), quiet hours and mutes (F5), and task deletion (F6). Each is defined in [docs/milestones.md](../docs/milestones.md) under "Planned next".
+- **Tokens:** Each colour, radius, and size is a CSS token at the top of `src/styles.css` (canvas `#0b0d10`, cards `#12151b`, hairlines `#1f242d`; red for blocked and critical, blue for active, green for completed and approve, amber for held). Body text is 13px on desktop and 15px on a phone. Rows are 36px. IDs and times use the mono font.
+- **Contrast:** `npm run contrast` examines 56 pairs of text and background colours against WCAG AA, in the two themes. We changed two colours from the specification, because they gave less than 4.5:1 on the specified backgrounds. The muted text is `#94a0b4`, not `#64748b`. The primary button is `#2563eb`, not `#3b82f6`. Run the check after you change a token.
+- **Shell:** A left rail of 220px shows the workspace name and a live count of the approvals that wait. The rail collapses to 56px, and `localStorage` keeps that state. A top bar of 48px is above the content. Below 48rem, the rail changes into a strip of links across the top.
+- **Keyboard:** `Ctrl/Cmd+K` opens the command palette (create task, go to a screen, show the board, my tasks, blocked tasks, toggle the sidebar, sign out). `C` starts a new task. `G` and then `T`, `A`, `B`, or `N` opens Tasks, Approvals, Brief, or Notifications. The app ignores keys that you type into a field, and keys that you type while a dialog is open.
+- **Not built yet:** the inspector drawer (F1), the approvals split-pane (F2), keyboard task actions (F3), a dependency link by hand (F4), quiet hours and mutes (F5), and task deletion (F6). [docs/milestones.md](../docs/milestones.md) defines each item under "Planned next".
