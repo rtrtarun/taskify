@@ -1,11 +1,11 @@
 ---
 name: open-pr
-description: Push the current taskify branch and open a pull request against main, without merging. Use after a task or milestone passes verify.
+description: Push the current taskify branch and open a pull request against main. Do not merge it. Use after a task or milestone passes verify.
 ---
 
-1. `git status` must be clean and `verify` must have passed. If not, stop.
-2. Commit messages follow Conventional Commits and carry no Co-Authored-By trailer (CLAUDE.md; the guard hook enforces both).
-3. `git push -u origin <branch>`, then `gh pr create --base main` with a short summary, the exit criteria covered, any departures (D numbers), and open owner questions.
-4. If the branch is stacked on an unmerged PR, say "merge in order, one at a time, wait for the retarget" in the PR body. GitHub merged stacked PRs into their stacked bases before.
-5. Never run `gh pr merge`. The owner merges.
-6. Give the user the PR URL.
+1. Make sure that `git status` is clean and that `verify` passed. If not, stop.
+2. Commit messages must follow Conventional Commits. They must not have a Co-Authored-By trailer (CLAUDE.md). The guard hook enforces the two rules.
+3. Run `git push -u origin <branch>`. Then run `gh pr create --base main`. In the PR body, write a short summary, the exit criteria that the PR covers, all departures (D numbers), and the open owner questions.
+4. If the branch is stacked on a PR that is not merged, write "merge in order, one at a time, wait for the retarget" in the PR body. GitHub merged stacked PRs into their stacked bases before.
+5. Do not run `gh pr merge`. The owner merges.
+6. Give the PR URL to the user.

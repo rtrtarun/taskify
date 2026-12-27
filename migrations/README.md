@@ -1,9 +1,9 @@
 # Migrations
 
-SQL migrations applied with [golang-migrate](https://github.com/golang-migrate/migrate).
+This folder holds the SQL migrations. [golang-migrate](https://github.com/golang-migrate/migrate) applies them.
 
-- Files are named `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`.
-- Every migration has a working down script.
-- Apply with `make migrate-up`; roll back one step with `make migrate-down`.
+- The file names are `NNNNNN_name.up.sql` and `NNNNNN_name.down.sql`.
+- Each migration has a down script that works.
+- To apply the migrations, run `make migrate-up`. To roll back one step, run `make migrate-down`.
 
-The first migration, `000001_init_tasks`, is added in milestone M1.
+Milestone M1 added the first migration, `000001_init_tasks`.
