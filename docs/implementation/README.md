@@ -118,6 +118,7 @@ For a Careful task, add: "Explain how the code behaves when two replicas run thi
 11. **From M12 onward**, a change to an endpoint, event, or tool is made in `contract/` first, and generated clients are regenerated in the same change.
 12. **Do not widen scope.** A missing prerequisite is reported, not built ad hoc.
 13. **Clients contain no business rules**: no transition checks, no key building, no tier logic. Those stay in the server. Generated code is never edited by hand; CI regenerates it and fails on a difference.
+14. **Write the documentation in [ASD-STE100](https://www.asd-ste100.org/) Simplified Technical English.** This rule applies to every document that you write or change in this repository. Use one word for one meaning. Use the active voice. Write one instruction in each sentence, and use the imperative for instructions. Keep a procedure sentence to 20 words or fewer, and a descriptive sentence to 25 words or fewer. Keep a paragraph to six sentences or fewer. Do not change code, commands, identifiers, file names, or quoted text. Do not rewrite the skills copied from other repositories (see [.claude/skills/README.md](../../.claude/skills/README.md)).
 
 ## 7. Progress
 

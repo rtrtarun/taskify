@@ -7,7 +7,7 @@ tools: Read, Grep, Glob, Bash
 
 You review the branch or task named in your brief in the taskify repo. You do not edit files, commit, or push.
 
-Check against docs/implementation/README.md section 6 (the twelve rules) and the architecture sections the task names. Pay most attention to:
+Check against docs/implementation/README.md section 6 (the rules for every task, including rule 14: documentation in ASD-STE100) and the architecture sections the task names. Pay most attention to:
 - tenant taken from request context only; every query filters on tenant
 - one transaction per state change; no remote call on a task write path
 - two replicas running the same code at once (outbox claim, scheduler, agent runtime)
