@@ -158,6 +158,57 @@ func TestRelayRetriesThenSucceeds(t *testing.T) {
 	})
 }
 
+// TestRelayHonoursRetryAfter: the relay waits the larger of its backoff and
+// the Retry-After of a 429, never more than MaxRetryAfter, and the row stays
+// pending meanwhile.
+func TestRelayHonoursRetryAfter(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		backoff    time.Duration
+		retryAfter int // seconds
+		wait       time.Duration
+	}{
+		{"retry-after is larger", time.Second, 30, 30 * time.Second},
+		{"backoff is larger", 45 * time.Second, 5, 45 * time.Second},
+		{"retry-after is capped", time.Second, 3600, MaxRetryAfter},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			each(t, func(t *testing.T, b repotest.Backend) {
+				mock, client := newMock(t)
+				row := seedOutbox(t, b, 1, 10, t0)[0]
+				mock.FailNextRetryAfter("POST", "/v1/notify", http.StatusTooManyRequests, 1, tc.retryAfter)
+				now := t0
+				r := NewRelay(b.Outbox, client, RelayConfig{
+					Now: func() time.Time { return now }, Logger: quiet,
+					Backoff: func(int) time.Duration { return tc.backoff },
+				})
+				if n, err := r.RunOnce(ctx); err != nil || n != 1 {
+					t.Fatalf("first round: claimed %d, %v", n, err)
+				}
+				got, _ := b.Outbox.Get(ctx, row.ID)
+				if got.Status != domain.OutboxPending || got.Attempts != 1 {
+					t.Fatalf("row = %s attempts %d, want pending 1", got.Status, got.Attempts)
+				}
+				if want := t0.Add(tc.wait); !got.NextAttemptAt.Equal(want) {
+					t.Errorf("next attempt = %v, want %v", got.NextAttemptAt, want)
+				}
+				now = t0.Add(tc.wait - time.Second)
+				if n, _ := r.RunOnce(ctx); n != 0 {
+					t.Fatal("row claimed before the wait ended")
+				}
+				now = t0.Add(tc.wait)
+				if n, err := r.RunOnce(ctx); err != nil || n != 1 {
+					t.Fatalf("second round: claimed %d, %v", n, err)
+				}
+				got, _ = b.Outbox.Get(ctx, row.ID)
+				if got.Status != domain.OutboxDispatched || len(mock.Notifications()) != 1 {
+					t.Errorf("row = %s, accepted = %d; want dispatched, 1", got.Status, len(mock.Notifications()))
+				}
+			})
+		})
+	}
+}
+
 func TestRelayDeadLettersAfterMaxAttempts(t *testing.T) {
 	each(t, func(t *testing.T, b repotest.Backend) {
 		mock, client := newMock(t)

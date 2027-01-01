@@ -71,8 +71,9 @@ type Suggestion struct {
 type FeedItem map[string]any
 
 type failure struct {
-	status    int
-	remaining int
+	status     int
+	remaining  int
+	retryAfter int // seconds for the Retry-After header; 0 sends none
 }
 
 type storedRule struct {
@@ -146,8 +147,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	status := 0
+	retryAfter := 0
 	if f := s.failures[r.Method+" "+r.URL.Path]; f != nil && f.remaining != 0 {
 		status = f.status
+		retryAfter = f.retryAfter
 		if f.remaining > 0 {
 			f.remaining--
 		}
@@ -160,6 +163,9 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// real server would.
 	time.Sleep(delay)
 	if status != 0 {
+		if retryAfter > 0 {
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		}
 		writeJSON(w, status, map[string]any{"error": "scripted failure"})
 		return
 	}
@@ -380,9 +386,15 @@ func CheckRule(body map[string]any) error {
 // without reaching the handler. A negative n fails every call until Reset or
 // ClearFailures.
 func (s *Server) FailNext(method, path string, status, n int) {
+	s.FailNextRetryAfter(method, path, status, n, 0)
+}
+
+// FailNextRetryAfter is FailNext with a Retry-After header of retryAfter
+// whole seconds on each scripted answer. Zero sends no header.
+func (s *Server) FailNextRetryAfter(method, path string, status, n, retryAfter int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.failures[method+" "+path] = &failure{status: status, remaining: n}
+	s.failures[method+" "+path] = &failure{status: status, remaining: n, retryAfter: retryAfter}
 }
 
 // SetDelay makes every call to method and path wait d before answering.

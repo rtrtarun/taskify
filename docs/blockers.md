@@ -59,7 +59,7 @@ Responses:
 - `200 {"id": "<first id>", "duplicate": true}` for a repeated key
 - `400 {"error": "..."}` for a body that is not valid
 - `401` for a bad key
-- `429` or `503`, with an optional `Retry-After`. Taskify retries these with backoff.
+- `429` or `503`, with an optional `Retry-After`. Taskify retries these with backoff. It waits the larger of the backoff and `Retry-After`, with a maximum of 60 seconds.
 
 AgentPulse decides how to reach a user on Slack or email (a user directory, or a map from `(tenantId, userId)` to addresses). Taskify sends only user IDs.
 

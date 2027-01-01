@@ -485,3 +485,39 @@ func TestLearningCalls(t *testing.T) {
 		t.Errorf("group = %+v", g)
 	}
 }
+
+// TestStatusErrorRetryAfter: a Retry-After header in seconds or as an HTTP
+// date reaches StatusError.RetryAfter; a missing or bad header gives zero.
+func TestStatusErrorRetryAfter(t *testing.T) {
+	var header string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if header != "" {
+			w.Header().Set("Retry-After", header)
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	t.Cleanup(srv.Close)
+	c := New(srv.URL, "k", WithBreaker(nil))
+	body := json.RawMessage(`{"idempotencyKey":"k","tenantId":"t","userId":"u","eventType":"e","title":"x","body":"y"}`)
+
+	for _, tc := range []struct {
+		name, header string
+		min, max     time.Duration
+	}{
+		{"seconds", "7", 7 * time.Second, 7 * time.Second},
+		{"date", time.Now().Add(30 * time.Second).UTC().Format(http.TimeFormat), 25 * time.Second, 31 * time.Second},
+		{"past date", time.Now().Add(-time.Minute).UTC().Format(http.TimeFormat), 0, 0},
+		{"none", "", 0, 0},
+		{"garbage", "soon", 0, 0},
+		{"negative", "-5", 0, 0},
+	} {
+		header = tc.header
+		var se *StatusError
+		if err := c.Notify(context.Background(), body); !errors.As(err, &se) {
+			t.Fatalf("%s: error = %v", tc.name, err)
+		}
+		if se.RetryAfter < tc.min || se.RetryAfter > tc.max {
+			t.Errorf("%s: RetryAfter = %v, want %v to %v", tc.name, se.RetryAfter, tc.min, tc.max)
+		}
+	}
+}

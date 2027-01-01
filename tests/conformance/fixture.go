@@ -96,6 +96,9 @@ type Failure struct {
 	Path   string `json:"path"`
 	Status int    `json:"status"`
 	Count  int    `json:"count"`
+	// RetryAfter is the Retry-After header of each answer, in whole
+	// seconds. Zero sends none.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // Request is an API call. Path, header values, and string values in Body
