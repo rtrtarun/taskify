@@ -1274,30 +1274,41 @@ table.tasks {
     text-decoration: underline;
   }
 }
-/* Columns give way as the list narrows: labels, due, assignee, then ID and priority. */
+/* Columns give way as the list narrows: labels, due, assignee, then ID and priority.
+   A fixed table keeps a <col> width even when the <col> has display: none, so a
+   hidden column gets zero width and its cells stay in place but show nothing. */
 @container list (max-width: 880px) {
   .tasks .t-title .labels {
     display: none;
   }
 }
 @container list (max-width: 700px) {
-  .tasks .c-due,
+  .tasks col.c-due {
+    width: 0;
+  }
   .tasks .col-due {
-    display: none;
+    padding: 0 !important;
+    visibility: hidden;
   }
 }
 @container list (max-width: 540px) {
-  .tasks .c-who,
+  .tasks col.c-who {
+    width: 0;
+  }
   .tasks .col-who {
-    display: none;
+    padding: 0 !important;
+    visibility: hidden;
   }
 }
 @container list (max-width: 440px) {
-  .tasks .c-id,
+  .tasks col.c-id,
+  .tasks col.c-prio {
+    width: 0;
+  }
   .tasks .col-id,
-  .tasks .c-prio,
   .tasks .col-prio {
-    display: none;
+    padding: 0 !important;
+    visibility: hidden;
   }
 }
 
@@ -1975,7 +1986,10 @@ main > section .card {
   gap: var(--sp-2);
   padding: 0 0 var(--sp-4);
   margin: 0 0 var(--sp-4);
+  background: none;
+  border: 0;
   border-bottom: 1px solid var(--line);
+  border-radius: 0;
 }
 .signin section[aria-label="Demo sign-in"] p {
   flex-basis: 100%;
@@ -2091,7 +2105,9 @@ main > section .card {
   main > section {
     padding: var(--sp-3);
   }
+  /* On a phone the bar would cover the next proposal, so it does not stick. */
   .proposal .decide {
+    position: static;
     margin: var(--sp-3) calc(-1 * var(--sp-3)) calc(-1 * var(--sp-3));
     padding: var(--sp-2) var(--sp-3);
   }
@@ -2185,18 +2201,13 @@ main > section .card {
     border-top: 1px solid var(--glass-line);
   }
   .rail-foot .who {
-    display: grid;
     min-width: 0;
-    line-height: var(--lh-tight);
-  }
-  .rail-foot .who .mono {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-  .rail-foot .who small {
-    color: var(--text-2);
+    font-family: var(--mono);
     font-size: var(--fs-xs);
+    color: var(--text-2);
   }
   .shell[data-rail="collapsed"] .brand-name,
   .shell[data-rail="collapsed"] .rail .label {

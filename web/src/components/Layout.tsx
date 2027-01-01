@@ -106,9 +106,8 @@ export default function Layout() {
         </nav>
         <div className="rail-foot">
           <Avatar id={identity?.userId} />
-          <span className="who label">
-            <span className="mono">{identity?.userId}</span>
-            <small>{identity?.role}</small>
+          <span className="who label" title={`${identity?.userId} (${identity?.tenantId}, ${identity?.role})`}>
+            {identity?.userId} ({identity?.tenantId}, {identity?.role})
           </span>
         </div>
       </aside>
