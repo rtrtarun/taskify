@@ -33,6 +33,7 @@ function job(over: Partial<AgentJob> = {}): AgentJob {
 const inbox = (...jobs: AgentJob[]) => json(200, { agent_jobs: jobs, next_cursor: null }, { ETag: 'W/"x"' });
 const isInbox = (c: Call) => c.method === "GET" && c.path === "/api/v1/agent-jobs";
 const isTask = (c: Call) => c.method === "GET" && c.path === `/api/v1/tasks/${TASK}`;
+const isComment = (c: Call) => c.method === "POST" && c.path === `/api/v1/tasks/${TASK}/comments`;
 const decision = (c: Call, what: "apply" | "dismiss") => c.method === "POST" && c.path === `/api/v1/agent-jobs/${JOB}/${what}`;
 
 async function setup(...handlers: Parameters<typeof mockApi>) {
@@ -94,7 +95,7 @@ describe("a proposal", () => {
     ];
     await setup((c) => (isInbox(c) ? inbox(job({ agent_type: "blocker_investigator", proposed_actions: proposals as AgentJob["proposed_actions"] })) : isTask(c) ? json(200, task()) : undefined));
     const card = await screen.findByRole("article", { name: "Proposal from Blocker investigator" });
-    await within(card).findByText("usr_bob");
+    await within(card).findByRole("region", { name: "What the agent looked at" });
     expect(within(within(card).getByRole("region", { name: "Reassign the task" })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["usr_bob", "usr_carol"]);
     expect(within(within(card).getByRole("region", { name: "Move the due date" })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["None", "2026-12-01 09:00Z"]);
     expect(within(within(card).getByRole("region", { name: "Archive the task" })).getAllByRole("cell").map((c) => c.textContent)).toEqual(["To do", "Archived"]);
@@ -134,7 +135,7 @@ describe("deciding", () => {
     expect(api.calls.some((c) => decision(c, "dismiss"))).toBe(false);
   });
 
-  test("reject sends dismiss", async () => {
+  test("reject asks for a reason, sends dismiss, and puts the reason on the task", async () => {
     let decided = false;
     const { api } = await setup(
       (c) => (isInbox(c) ? inbox(...(decided ? [] : [job()])) : isTask(c) ? json(200, task()) : undefined),
@@ -143,10 +144,28 @@ describe("deciding", () => {
         decided = true;
         return json(200, { job: job({ status: "dismissed" }), changed: true });
       },
+      (c) => (isComment(c) ? json(201, { id: "cmt-1", task_id: TASK, author_id: "usr_bob", body: "x", created_at: "2026-11-20T10:06:00Z" }) : undefined),
     );
     await userEvent.click(await screen.findByRole("button", { name: "Reject" }));
-    expect(await screen.findByText(/Rejected: Triage agent's proposal for "Fix checkout"/)).toBeInTheDocument();
+    const form = screen.getByRole("form", { name: "Reject the proposal" });
+    expect(within(form).getByLabelText("Why do you reject it?")).toHaveFocus();
+    expect(within(form).getByRole("button", { name: "Reject proposal" })).toBeDisabled();
+    expect(api.calls.some((c) => decision(c, "dismiss"))).toBe(false);
+    await userEvent.type(within(form).getByLabelText("Why do you reject it?"), "Not a payments bug");
+    await userEvent.click(within(form).getByRole("button", { name: "Reject proposal" }));
+    expect(await screen.findByText(/Rejected: Triage agent's proposal for "Fix checkout"\. Reason: Not a payments bug/)).toBeInTheDocument();
     expect(api.calls.some((c) => decision(c, "apply"))).toBe(false);
+    await waitFor(() => expect(api.calls.filter(isComment)).toHaveLength(1));
+    expect((api.calls.find(isComment)!.body as { body: string }).body).toBe("Rejected the Triage agent's proposal (Update task details). Reason: Not a payments bug");
+  });
+
+  test("cancel closes the reason field and sends nothing", async () => {
+    const { api } = await setup((c) => (isInbox(c) ? inbox(job()) : isTask(c) ? json(200, task()) : undefined));
+    await userEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("form", { name: "Reject the proposal" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(api.calls.some((c) => c.method === "POST")).toBe(false);
   });
 
   test("a stale proposal the server refuses shows a clear message", async () => {
@@ -179,5 +198,57 @@ describe("deciding", () => {
     status = 403;
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Only the task's assignee, its creator, or an admin can decide this proposal."));
+  });
+});
+
+describe("the queue and the keys", () => {
+  const TASK2 = "0193a1b2-c3d4-7e5f-8a6b-7c8d9e0f1a2c";
+  const JOB2 = "0193a1b2-c3d4-7e5f-8a6b-bbbbbbbbbbbb";
+  const second = () =>
+    job({
+      id: JOB2,
+      task_id: TASK2,
+      created_at: "2026-11-20T09:00:00Z",
+      proposed_actions: [{ tool: "ShiftDueDate", arguments: { task_id: TASK2, due_at: "2026-12-01T09:00:00Z", reasoning: "r" }, call_id: "c2" }] as AgentJob["proposed_actions"],
+    });
+  const isTask2 = (c: Call) => c.method === "GET" && c.path === `/api/v1/tasks/${TASK2}`;
+
+  test("proposals are grouped by urgency, critical first", async () => {
+    await setup((c) => (isInbox(c) ? inbox(second(), job()) : isTask(c) ? json(200, task()) : isTask2(c) ? json(200, task({ id: TASK2, title: "Update the rota" })) : undefined));
+    const queue = await screen.findByRole("navigation", { name: "Proposals" });
+    await within(queue).findByText("Update the rota");
+    const groups = within(queue).getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(groups[0]).toMatch(/^Critical/);
+    expect(groups[1]).toMatch(/^Normal/);
+    // The critical proposal (the agent asks for P1) comes first and is shown.
+    expect(screen.getByRole("article", { name: "Proposal from Triage agent" })).toHaveTextContent("Fix checkout");
+  });
+
+  test("A approves, R asks for a reason, and focus moves to the next proposal", async () => {
+    const decided = new Set<string>();
+    const { api } = await setup(
+      (c) => (isInbox(c) ? inbox(...[job(), second()].filter((j) => !decided.has(j.id))) : isTask(c) ? json(200, task()) : isTask2(c) ? json(200, task({ id: TASK2, title: "Update the rota" })) : undefined),
+      (c) => {
+        const m = c.method === "POST" && c.path.match(/^\/api\/v1\/agent-jobs\/([^/]+)\/(apply|dismiss)$/);
+        if (!m) return undefined;
+        decided.add(m[1]);
+        return json(200, { job: job({ id: m[1], status: m[2] === "apply" ? "completed" : "dismissed" }), changed: true });
+      },
+      (c) => (c.method === "POST" && c.path.endsWith("/comments") ? json(201, { id: "cmt-1", task_id: TASK2, author_id: "usr_bob", body: "x", created_at: "2026-11-20T10:06:00Z" }) : undefined),
+    );
+    const queue = await screen.findByRole("navigation", { name: "Proposals" });
+    await within(queue).findByText("Update the rota");
+    await userEvent.keyboard("a");
+    expect(await screen.findByText(/Approved and applied: Triage agent's proposal for "Fix checkout"/)).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toHaveAttribute("data-job", JOB2));
+    await userEvent.keyboard("r");
+    const box = await screen.findByLabelText("Why do you reject it?");
+    expect(box).toHaveFocus();
+    // While the field has focus, letters are text and not shortcuts.
+    await userEvent.keyboard("Duplicate a{Enter}");
+    expect(await screen.findByText(/Rejected: .*"Update the rota"\. Reason: Duplicate a/)).toBeInTheDocument();
+    expect(api.calls.filter((c) => c.path.endsWith("/apply"))).toHaveLength(1);
+    expect(api.calls.filter((c) => c.path.endsWith("/dismiss"))).toHaveLength(1);
+    expect(await screen.findByText("Nothing is waiting for your decision.")).toBeInTheDocument();
   });
 });

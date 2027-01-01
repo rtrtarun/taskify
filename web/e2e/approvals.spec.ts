@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { call, createTask, newTenant, proposePriority, scriptLLM, signIn, token } from "./support";
+import { call, createTask, enableAgent, newTenant, proposePriority, scriptLLM, signIn, token, type ApiJob, type ApiTask, type TestTenant } from "./support";
 
 const getTask = (t: { member: string }, id: string) => call<{ priority: string; version: number; description: string }>(t.member, "GET", `/api/v1/tasks/${id}`);
 
@@ -22,10 +22,10 @@ test("approve a proposal: the change is applied and the inbox empties", async ({
   await expect(page.getByText("Nothing is waiting for your decision.")).toBeVisible();
   expect((await getTask(t, task.id)).priority).toBe("p1_critical");
 
-  // The task page names the agent and its reasoning.
-  await page.getByRole("link", { name: "Tasks" }).click();
+  // The task, opened in the drawer, names the agent and its reasoning.
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Tasks" }).click();
   await page.getByRole("link", { name: "Payments are down" }).click();
-  const activity = page.getByRole("list", { name: "Agent activity" });
+  const activity = page.getByRole("complementary", { name: "Task details" }).getByRole("list", { name: "Agent activity" });
   await expect(activity.getByRole("heading", { name: /Triage agent/ })).toBeVisible();
   await expect(activity.getByText("Update task details")).toBeVisible();
   await expect(activity.getByLabel("Reasoning")).toHaveText("Payments are down for everyone.");
@@ -36,11 +36,74 @@ test("reject a proposal: nothing is applied", async ({ page }) => {
   const { task, job } = await proposePriority(t, "Rename the button", "p1_critical", "Looks urgent.");
 
   await signIn(page, t.member, "/approvals");
-  await page.getByRole("article", { name: "Proposal from Triage agent" }).getByRole("button", { name: "Reject" }).click();
-  await expect(page.getByText(/Rejected: Triage agent's proposal for "Rename the button"/)).toBeVisible();
+  const card = page.getByRole("article", { name: "Proposal from Triage agent" });
+  await card.getByRole("button", { name: "Reject" }).click();
+  await card.getByLabel("Why do you reject it?").fill("Only a label change");
+  await card.getByRole("button", { name: "Reject proposal" }).click();
+  await expect(page.getByText(/Rejected: Triage agent's proposal for "Rename the button"\. Reason: Only a label change/)).toBeVisible();
   await expect(page.getByText("Nothing is waiting for your decision.")).toBeVisible();
   expect((await getTask(t, task.id)).priority).toBe("p3_medium");
   expect((await call<{ status: string }>(t.member, "GET", `/api/v1/agent-jobs/${job.id}`)).status).toBe("dismissed");
+  // The dismiss endpoint takes no reason, so the reason is on the task as a comment.
+  const comments = (await call<{ comments: { body: string }[] }>(t.member, "GET", `/api/v1/tasks/${task.id}`)).comments.map((c) => c.body);
+  expect(comments).toContain("Rejected the Triage agent's proposal (Update task details). Reason: Only a label change");
+});
+
+/** Two tasks, each with a triage proposal for P1 that waits for approval, the first one older. */
+async function twoProposals(t: TestTenant, titles: [string, string]): Promise<{ task: ApiTask; job: ApiJob }[]> {
+  const tasks = [await createTask(t, titles[0]), await createTask(t, titles[1])]; // before agents are on
+  await enableAgent(t, "triage");
+  const out: { task: ApiTask; job: ApiJob }[] = [];
+  for (const task of tasks) {
+    await scriptLLM(task.id, [
+      { tool_calls: [{ name: "UpdateTaskAttributes", arguments: { task_id: task.id, priority: "p1_critical", reasoning: "Urgent." } }] },
+      { content: "Proposed a priority." },
+    ]);
+    await call(t.member, "PATCH", `/api/v1/tasks/${task.id}`, { description: "Please look at this" }, { "If-Match": `"${task.version}"` });
+    let job: ApiJob | undefined;
+    for (let i = 0; i < 100 && !job; i++) {
+      job = (await call<{ agent_jobs: ApiJob[] }>(t.member, "GET", `/api/v1/agent-jobs?task_id=${task.id}&status=awaiting_approval`)).agent_jobs[0];
+      if (!job) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!job) throw new Error("the agent never proposed anything");
+    out.push({ task, job });
+  }
+  return out;
+}
+
+test("the keyboard alone: A approves one proposal, R rejects the next with a reason", async ({ page }) => {
+  const t = await newTenant();
+  const [alpha, beta] = await twoProposals(t, ["Alpha outage", "Beta outage"]);
+
+  await signIn(page, t.member, "/approvals");
+  const rail = page.getByRole("navigation", { name: "Main" });
+  await expect(rail.getByTitle("2 waiting")).toBeVisible();
+  const queue = page.getByRole("navigation", { name: "Proposals" });
+  await expect(queue.getByRole("button")).toHaveCount(2);
+  await expect(queue.getByRole("heading", { name: /Critical/ })).toBeVisible();
+  const card = page.getByRole("article", { name: "Proposal from Triage agent" });
+  await expect(card.getByRole("link", { name: "Alpha outage" })).toBeVisible();
+  await expect(card.getByRole("region", { name: "What the agent looked at" })).toBeVisible();
+
+  // A approves the shown proposal; focus moves to the next one, and the rail count follows.
+  await page.keyboard.press("a");
+  await expect(page.getByText(/Approved and applied: Triage agent's proposal for "Alpha outage"/)).toBeVisible();
+  await expect(queue.getByRole("button", { name: /Beta outage/ })).toBeFocused();
+  await expect(rail.getByTitle("1 waiting")).toBeVisible();
+
+  // R asks for a reason; Enter rejects.
+  await page.keyboard.press("r");
+  const reason = card.getByLabel("Why do you reject it?");
+  await expect(reason).toBeFocused();
+  await page.keyboard.type("Already fixed");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Rejected: Triage agent's proposal for "Beta outage"\. Reason: Already fixed/)).toBeVisible();
+  await expect(page.getByText("Nothing is waiting for your decision.")).toBeVisible();
+  await expect(rail.getByTitle(/waiting/)).toHaveCount(0);
+
+  expect((await getTask(t, alpha.task.id)).priority).toBe("p1_critical");
+  expect((await getTask(t, beta.task.id)).priority).toBe("p3_medium");
+  expect((await call<{ status: string }>(t.member, "GET", `/api/v1/agent-jobs/${beta.job.id}`)).status).toBe("dismissed");
 });
 
 test("a stale proposal says so, and is not applied", async ({ page }) => {

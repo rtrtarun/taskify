@@ -20,9 +20,9 @@ This section gives the items that we want to build after R3, in the order that w
 
 | ID | Item | Contract change | Needs a decision | Depends on |
 | --- | --- | --- | --- | --- |
-| F1 | Task inspector drawer | none | no | none |
-| F2 | Approvals split-pane with `A` / `R` shortcuts | none | no (`S` dropped) | F1 |
-| F3 | Keyboard task actions (`E`, `B`, `S`) | none | no | F1 |
+| F1 | Task inspector drawer (M16) | none | no | none |
+| F2 | Approvals split-pane with `A` / `R` shortcuts (M16) | none | no (`S` dropped) | F1 |
+| F3 | Keyboard task actions (`E`, `B`, `S`) (M16) | none | no | F1 |
 | F4 | Add and remove a dependency by hand (G23) | yes | no (decided) | none |
 | F5 | Quiet hours and per-event mutes | yes (proxy) | no (stored in AgentPulse) | AgentPulse slice 40a-4a, M0-07 |
 | F6 | Task deletion | none | no (not built) | none |

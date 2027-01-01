@@ -43,6 +43,7 @@ export const ids = {
   postgres: id(7),
   audit: id(8),
   rota: id(9),
+  checkout: id(10),
   job: (n: number) => id(100 + n),
 };
 
@@ -113,10 +114,19 @@ export function seed(now = Date.now()): DemoData {
       }),
       task(ids.audit, "Review the accessibility audit", { status: "completed", completed_at: ago(1500), priority: "p4_low", labels: ["web"], version: 2, updated_at: ago(1500) }),
       task(ids.rota, "Set up the on-call rota", { priority: "p4_low", assignee_id: ADMIN, labels: ["ops"], updated_at: ago(900) }),
+      task(ids.checkout, "Card payments fail for one bank", {
+        description: "Customers of one bank see a decline at checkout. Support has three tickets.",
+        status: "in_progress",
+        priority: "p2_high",
+        labels: ["payments"],
+        version: 3,
+        updated_at: ago(5),
+      }),
     ].map((t) => [t.id, t]),
   );
 
   const comments: Comment[] = [
+    { id: id(204), task_id: ids.checkout, author_id: ADMIN, body: "The bank changed its 3-D Secure flow last night.", mentions: [], created_at: ago(12) },
     { id: id(201), task_id: ids.pricing, author_id: ADMIN, body: "Copy is done. Design is next, then we can publish.", mentions: [], created_at: ago(220) },
     { id: id(202), task_id: ids.pricing, author_id: MEMBER, body: "Thanks @usr_admin. I will start on the table now.", mentions: [ADMIN], created_at: ago(180) },
     { id: id(203), task_id: ids.webhooks, author_id: ADMIN, body: "This is filling the log budget. Can we cap the retries?", mentions: [], created_at: ago(30) },
@@ -186,6 +196,46 @@ export function seed(now = Date.now()): DemoData {
       created_at: ago(120),
       updated_at: ago(120),
     }),
+    job(4, {
+      task_id: ids.checkout,
+      agent_type: "triage",
+      status: "awaiting_approval",
+      base_task_version: 3,
+      proposed_actions: [
+        {
+          tool: "UpdateTaskAttributes",
+          call_id: "call_3",
+          arguments: {
+            task_id: ids.checkout,
+            priority: "p1_critical",
+            description: "Customers of one bank see a decline at checkout after its 3-D Secure change. Support has nine tickets.",
+            reasoning: "Every card from this bank fails at checkout, and the ticket count tripled in an hour. Payments that fail are lost revenue.",
+          },
+        },
+        {
+          tool: "ShiftDueDate",
+          call_id: "call_4",
+          arguments: { task_id: ids.checkout, due_at: ahead(6), reasoning: "The fix must ship before the evening peak." },
+        },
+      ],
+      created_at: ago(3),
+      updated_at: ago(3),
+    }),
+    job(5, {
+      task_id: ids.rota,
+      agent_type: "triage",
+      status: "awaiting_approval",
+      base_task_version: 1,
+      proposed_actions: [
+        {
+          tool: "ShiftDueDate",
+          call_id: "call_5",
+          arguments: { task_id: ids.rota, due_at: ahead(24 * 9), reasoning: "The rota is needed before the next release, which is in nine days." },
+        },
+      ],
+      created_at: ago(300),
+      updated_at: ago(300),
+    }),
   ];
 
   const run = (turn: number, o: Partial<AgentRun>): AgentRun => ({
@@ -216,6 +266,23 @@ export function seed(now = Date.now()): DemoData {
           outcome: "tool_call",
         }),
         run(2, { outcome: "final", tool_result: "Split into three subtasks." }),
+      ],
+    ],
+    [
+      ids.job(4),
+      [
+        run(1, {
+          tool_name: "multiple",
+          tool_args: [
+            { name: "UpdateTaskAttributes", arguments: { task_id: ids.checkout, priority: "p1_critical" } },
+            { name: "ShiftDueDate", arguments: { task_id: ids.checkout } },
+          ],
+          outcome: "proposal",
+          prompt_tokens: 1240,
+          completion_tokens: 180,
+          latency_ms: 1900,
+          created_at: ago(3),
+        }),
       ],
     ],
     [

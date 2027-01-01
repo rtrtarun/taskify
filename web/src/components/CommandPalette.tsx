@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { chord, chordPending, isTypingTarget } from "../hooks/useHotkeys";
 import { Icon } from "./Icon";
 
 export interface Command {
@@ -111,7 +112,6 @@ export const GO_KEYS: Record<string, string> = { t: "/tasks", a: "/approvals", b
 export function useGlobalKeys(openPalette: () => void) {
   const navigate = useNavigate();
   useEffect(() => {
-    let chord = 0;
     function onKey(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
@@ -119,12 +119,11 @@ export function useGlobalKeys(openPalette: () => void) {
         return;
       }
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const el = e.target as HTMLElement | null;
-      if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return;
+      if (isTypingTarget(e.target)) return;
       if (document.querySelector('[role="dialog"]')) return;
       const key = e.key.toLowerCase();
-      if (chord && Date.now() - chord < 1200) {
-        chord = 0;
+      if (chordPending()) {
+        chord.at = 0;
         const to = GO_KEYS[key];
         if (to) {
           e.preventDefault();
@@ -132,7 +131,7 @@ export function useGlobalKeys(openPalette: () => void) {
         }
         return;
       }
-      if (key === "g") chord = Date.now();
+      if (key === "g") chord.at = Date.now();
       else if (key === "c") {
         e.preventDefault();
         navigate("/tasks?new=1");

@@ -1,14 +1,24 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
+import { usePageCommands } from "../../components/PageCommands";
+import { stateAnchor, useTaskActions } from "../../components/TaskActions";
+import { useOpenTask } from "../../components/TaskLink";
+import { quoteAttr } from "../../components/format";
+import { useHotkeys } from "../../hooks/useHotkeys";
 import { fetchTaskList, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Priority, type Task, type TaskFilters, type TaskStatus } from "../../api/tasks";
 import ErrorMessage, { describeError } from "../../components/ErrorMessage";
 import { Icon } from "../../components/Icon";
 import { useAuth } from "../../auth/AuthProvider";
 import { useCreateTask, useMoveTask, useTaskList } from "../../hooks/useTaskList";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
-import TaskBoard from "./TaskBoard";
-import TaskList from "./TaskList";
+import TaskBoard, { boardOrder } from "./TaskBoard";
+import TaskList, { listOrder } from "./TaskList";
+
+/** Moves focus to the title link of a row, so that the row is seen and Enter opens it. */
+function focusRow(id: string) {
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-row="${quoteAttr(id)}"] [data-task-link]`)?.focus());
+}
 
 function filtersFrom(params: URLSearchParams, userId: string | undefined): TaskFilters {
   const f: TaskFilters = {};
@@ -53,6 +63,51 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
       setMoreError(e);
     }
   }
+
+  // The selected task: the one the drawer shows, or the last one J, K, a
+  // click, or focus moved to. J and K move it; Enter opens it in the drawer.
+  const drawerId = params.get("task");
+  const [picked, setPicked] = useState<string | null>(null);
+  useEffect(() => {
+    if (drawerId) setPicked(drawerId);
+  }, [drawerId]);
+  const ordered = view === "board" ? boardOrder(tasks) : listOrder(tasks);
+  const selectedId = drawerId ?? picked;
+  const selected = ordered.find((t) => t.id === selectedId) ?? null;
+  const openTask = useOpenTask();
+  const { openPicker } = useTaskActions();
+
+  function step(delta: number) {
+    if (ordered.length === 0) return;
+    const at = ordered.findIndex((t) => t.id === selectedId);
+    const next = ordered[at < 0 ? (delta > 0 ? 0 : ordered.length - 1) : Math.min(Math.max(at + delta, 0), ordered.length - 1)];
+    setPicked(next.id);
+    if (drawerId) openTask(next.id, { replace: true });
+    focusRow(next.id);
+  }
+  const refOf = (t: Task) => ({ id: t.id, title: t.title, status: t.status, version: t.version });
+  const pick = (t: Task, anchor?: HTMLElement | null) => openPicker(refOf(t), anchor ?? stateAnchor(t.id));
+  const block = (t: Task) => openPicker(refOf(t), stateAnchor(t.id), "block");
+
+  useHotkeys({
+    j: () => step(1),
+    k: () => step(-1),
+    enter: selected ? () => openTask(selected.id) : undefined,
+    // With the drawer open, the drawer takes E and B.
+    e: selected && !drawerId ? () => pick(selected) : undefined,
+    b: selected && !drawerId ? () => block(selected) : undefined,
+  });
+  usePageCommands([
+    { id: "next", label: "Select the next task", hint: "J", run: () => step(1) },
+    { id: "prev", label: "Select the previous task", hint: "K", run: () => step(-1) },
+    ...(selected && !drawerId
+      ? [
+          { id: "open", label: `Open "${selected.title}"`, hint: "Enter", run: () => openTask(selected.id) },
+          { id: "state", label: `Change the state of "${selected.title}"`, hint: "E", run: () => pick(selected) },
+          { id: "block", label: `Block "${selected.title}"`, hint: "B", run: () => block(selected) },
+        ]
+      : []),
+  ]);
 
   function setParam(name: string, value: string) {
     const next = new URLSearchParams(params);
@@ -172,9 +227,15 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
       {first && tasks.length > 0 && (
         <>
           {view === "board" ? (
-            <TaskBoard tasks={tasks} onMove={(task, status) => move.mutate({ id: task.id, version: task.version, status })} />
+            <TaskBoard
+              tasks={tasks}
+              onMove={(task, status) => move.mutate({ id: task.id, version: task.version, status })}
+              selected={selectedId}
+              onSelect={setPicked}
+              onPick={pick}
+            />
           ) : (
-            <TaskList tasks={tasks} />
+            <TaskList tasks={tasks} selected={selectedId} onSelect={setPicked} onPick={pick} />
           )}
           {cursor && (
             <button type="button" onClick={() => void loadMore()}>
@@ -190,14 +251,30 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
         </button>
         <p className="hints" aria-hidden="true">
           <span>
+            <kbd>J</kbd>
+            <kbd>K</kbd> move
+          </span>
+          <span>
+            <kbd>Enter</kbd> open
+          </span>
+          <span>
+            <kbd>E</kbd> state
+          </span>
+          <span>
+            <kbd>1</kbd>-<kbd>5</kbd> pick a state
+          </span>
+          <span>
+            <kbd>B</kbd> block
+          </span>
+          <span>
+            <kbd>Esc</kbd> close
+          </span>
+          <span>
             <kbd>Ctrl</kbd>
             <kbd>K</kbd> commands
           </span>
           <span>
             <kbd>C</kbd> new task
-          </span>
-          <span>
-            <kbd>G</kbd> then <kbd>T</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>N</kbd> go to a page
           </span>
         </p>
       </div>

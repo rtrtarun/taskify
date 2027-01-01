@@ -1,6 +1,6 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, vi } from "vitest";
 import type { InAppNotification } from "../../api/notifications";
 import { SessionStore } from "../../auth/session";
@@ -23,13 +23,25 @@ function note(over: Partial<InAppNotification> = {}): InAppNotification {
 const isFeed = (c: Call) => c.method === "GET" && c.path === "/api/v1/notifications/in-app";
 const feed = (items: InAppNotification[], next: string | null = null) => json(200, { notifications: items, next_cursor: next });
 
+/** Shows the address, so that a test can see the drawer's `?task=` parameter. */
+function Where() {
+  const loc = useLocation();
+  return <p data-testid="address">{loc.pathname + loc.search}</p>;
+}
+
 async function setup(...handlers: Parameters<typeof mockApi>) {
   const api = mockApi(meHandler("member"), ...handlers);
   const store = new SessionStore();
   await signInAs(store);
   const utils = renderWithProviders(
     <Routes>
-      <Route path="/notifications" element={<NotificationsPage pollMs={60_000} now={() => Date.parse("2026-11-21T00:00:00Z")} />} />
+      <Route path="/notifications" element={
+          <>
+            <NotificationsPage pollMs={60_000} now={() => Date.parse("2026-11-21T00:00:00Z")} />
+            <Where />
+          </>
+        }
+      />
       <Route path="/tasks/:id" element={<h1>Task page</h1>} />
     </Routes>,
     { route: "/notifications", store },
@@ -67,7 +79,7 @@ describe("notifications panel", () => {
     expect(api.calls.filter(isFeed).length).toBe(2);
   });
 
-  test("act acks as acted and opens the task", async () => {
+  test("open acks as acted and opens the task in the drawer", async () => {
     const { api } = await setup((c) => {
       if (c.method === "POST" && c.path === "/api/v1/notifications/ntf-1/ack") {
         return json(200, { notification_id: "ntf-1", signal: "acted", snoozed_until: null, acked_at: "2026-11-21T00:00:00Z" });
@@ -75,8 +87,23 @@ describe("notifications panel", () => {
       return isFeed(c) ? feed([note()]) : undefined;
     });
     await userEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByRole("heading", { name: "Task page" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent(`/notifications?task=${TASK}`));
     expect(api.calls.find((c) => c.method === "POST")!.body).toEqual({ signal: "acted" });
+  });
+
+  test("S snoozes the selected notification for 2h, and J moves the selection", async () => {
+    const { api } = await setup((c) => {
+      if (c.method === "POST") return json(200, { notification_id: c.path.split("/")[4], signal: "snoozed", snoozed_until: null, acked_at: "2026-11-21T00:00:00Z" });
+      return isFeed(c) ? feed([note(), note({ id: "ntf-2", title: "Second" })]) : undefined;
+    });
+    await screen.findByRole("heading", { name: "Second" });
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("j");
+    await userEvent.keyboard("s");
+    await waitFor(() => expect(api.calls.filter((c) => c.method === "POST")).toHaveLength(1));
+    const post = api.calls.find((c) => c.method === "POST")!;
+    expect(post.path).toBe("/api/v1/notifications/ntf-2/ack");
+    expect(post.body).toEqual({ signal: "snoozed", duration: "2h" });
   });
 
   test("snooze sends a duration, dismiss sends the signal, and handled items disappear", async () => {

@@ -1,11 +1,16 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { BOARD_STATUSES, STATUS_LABEL, type Task, type TaskStatus } from "../../api/tasks";
 import { PriorityBadge } from "../../components/Badge";
 import { Avatar, StatusIcon } from "../../components/Icon";
+import TaskLink from "../../components/TaskLink";
 import { shortId } from "../../components/format";
+import { LockPill } from "../task-detail/DependencyRoute";
+import { StateButton, type RowProps } from "./TaskList";
 
-interface Props {
+/** The tasks in the order the board shows them, column by column, for J and K. */
+export const boardOrder = (tasks: Task[]): Task[] => BOARD_STATUSES.flatMap((s) => tasks.filter((t) => t.status === s));
+
+interface Props extends RowProps {
   tasks: Task[];
   /** Asks the server to move a task; the board shows whatever the server decides. */
   onMove: (task: Task, status: TaskStatus) => void;
@@ -15,7 +20,7 @@ interface Props {
  * One column per status. A card moves by dragging it to another column, or,
  * for keyboards, touch, and screen readers, with its "Move to" control.
  */
-export default function TaskBoard({ tasks, onMove }: Props) {
+export default function TaskBoard({ tasks, onMove, selected = null, onSelect, onPick }: Props) {
   const [over, setOver] = useState<TaskStatus | null>(null);
   const byId = new Map(tasks.map((t) => [t.id, t]));
 
@@ -47,8 +52,19 @@ export default function TaskBoard({ tasks, onMove }: Props) {
             </h2>
             <ul>
               {column.map((t) => (
-                <li key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}>
-                  <Link to={`/tasks/${t.id}`}>{t.title}</Link>
+                <li
+                  key={t.id}
+                  data-row={t.id}
+                  className={t.id === selected ? "is-selected" : undefined}
+                  draggable
+                  onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}
+                  onFocus={() => onSelect?.(t.id)}
+                >
+                  <span className="card-title">
+                    <StateButton task={t} onPick={onPick} />
+                    <TaskLink id={t.id}>{t.title}</TaskLink>
+                    <LockPill task={t} />
+                  </span>
                   <div className="meta">
                     <span className="t-id" title={t.id}>
                       {shortId(t.id)}

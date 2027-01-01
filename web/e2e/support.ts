@@ -61,7 +61,8 @@ export async function signIn(page: Page, tok: string, path = "/tasks"): Promise<
   await page.goto(path);
   await page.getByLabel("Development token").fill(tok);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+  // The top bar shows on every screen size; on a phone the main navigation is behind the menu button.
+  await expect(page.getByRole("button", { name: "Search or run a command" })).toBeVisible();
 }
 
 // The mock AgentPulse's control endpoints (cmd/mock-agentpulse).
