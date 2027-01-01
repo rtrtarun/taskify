@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p /tmp/shots && cd /tmp/shots
           npm init -y >/dev/null
-          npm i playwright@1.57.0
+          npm i playwright@1.65.1
           npx playwright install --with-deps chromium
       - name: Take screenshots
         run: cp design/arena/shots.mjs /tmp/shots/ && node /tmp/shots/shots.mjs design/arena shots
