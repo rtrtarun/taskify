@@ -1,0 +1,30 @@
+name: Design arena screenshots
+
+on:
+  push:
+    branches: ["arena/**"]
+    paths: ["design/arena/**", ".github/workflows/arena-shots.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: Install Playwright
+        run: |
+          mkdir -p /tmp/shots && cd /tmp/shots
+          npm init -y >/dev/null
+          npm i playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Take screenshots
+        run: cp design/arena/shots.mjs /tmp/shots/ && node /tmp/shots/shots.mjs design/arena shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arena-shots
+          path: shots/

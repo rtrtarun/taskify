@@ -1,0 +1,969 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tasks · Taskify</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Host+Grotesk:wght@400;500;600&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+/* Taskify: graphite ledger, frosted edges.
+   Tokens first: they can replace the :root block at the top of web/src/styles.css. */
+:root {
+  color-scheme: dark;
+
+  /* Type */
+  --font: "Host Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --text-sm: 0.8125rem;   /* 13px: body, labels, mono */
+  --text-md: 1rem;        /* 16px: page title */
+  --text-lg: 1.25rem;     /* 20px: the selected thing */
+  --leading: 1.54;        /* 20px at 13px */
+  --weight-strong: 600;
+  --weight-medium: 500;
+
+  /* Ground and surfaces */
+  --bg: #0d0e0f;
+  --bg-lit: #17181b;
+  --surface: #131416;
+  --surface-2: #1a1b1e;
+  --surface-3: #23252a;
+
+  /* Ink */
+  --ink: #edebe7;
+  --ink-2: #b9b6b0;
+  --ink-3: #918e88;
+  --line: rgb(237 235 231 / 0.09);
+  --line-2: rgb(237 235 231 / 0.16);
+  --line-strong: #6f6e6c;
+  --line-strong-glass: #918e88;
+
+  /* Glass: chrome only (rail, top bar, drawer, palette, popovers) */
+  --glass: rgb(24 25 28 / 0.86);
+  --glass-solid: #191a1d;
+  --glass-blur: 18px;
+  --glass-saturate: 140%;
+  --glass-ring: rgb(237 235 231 / 0.12);
+  --glass-edge: rgb(255 255 255 / 0.06);
+
+  /* State: the only colour in the interface */
+  --st-todo: var(--ink-3);
+  --st-active: #7eb0f2;
+  --st-blocked: #f0786c;
+  --st-done: #6ccb8f;
+  --st-held: #e2b35a;
+  --st-archived: var(--ink-3);
+  --tint-blocked: rgb(240 120 108 / 0.12);
+  --tint-done: rgb(108 203 143 / 0.12);
+  --tint-held: rgb(226 179 90 / 0.12);
+
+  /* Actions */
+  --action: var(--ink);
+  --on-action: var(--surface);
+  --approve: var(--st-done);
+  --on-approve: #0d0e0f;
+  --focus: var(--ink);
+
+  /* Shape and density */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --row: 2.25rem;
+  --bar: 3rem;
+  --rail: 13.75rem;
+  --rail-collapsed: 3.5rem;
+  --drawer: 26.25rem;
+  --inset: 0.5rem;
+  --shadow-float: 0 0 0 1px var(--glass-ring), 0 2px 6px rgb(0 0 0 / 0.35), 0 16px 40px rgb(0 0 0 / 0.45);
+
+  /* Motion: drawer and toasts only */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-drawer: 240ms;
+  --dur-toast: 200ms;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #f2f1ee;
+    --bg-lit: #fbfaf8;
+    --surface: #fcfcfb;
+    --surface-2: #f4f3f1;
+    --surface-3: #e9e8e4;
+    --ink: #1a1a19;
+    --ink-2: #4a4843;
+    --ink-3: #67645e;
+    --line: rgb(26 26 25 / 0.09);
+    --line-2: rgb(26 26 25 / 0.16);
+    --line-strong: #8a8884;
+    --line-strong-glass: #67645e;
+    --glass: rgb(252 251 249 / 0.86);
+    --glass-solid: #f7f6f3;
+    --glass-ring: rgb(26 26 25 / 0.12);
+    --glass-edge: rgb(255 255 255 / 0.7);
+    --st-active: #2a5fbf;
+    --st-blocked: #b3372b;
+    --st-done: #1d7543;
+    --st-held: #875a00;
+    --tint-blocked: rgb(179 55 43 / 0.09);
+    --tint-done: rgb(29 117 67 / 0.09);
+    --tint-held: rgb(135 90 0 / 0.09);
+    --on-approve: #ffffff;
+    --shadow-float: 0 0 0 1px var(--glass-ring), 0 2px 6px rgb(26 26 25 / 0.08), 0 16px 40px rgb(26 26 25 / 0.14);
+  }
+}
+
+/* ---- Base ---------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font: var(--text-sm)/var(--leading) var(--font);
+  font-feature-settings: "tnum" 0;
+  color: var(--ink);
+  background:
+    radial-gradient(70rem 48rem at 0% 0%, var(--bg-lit), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: inherit; }
+h1, h2, h3, p, dl, dd, ul, ol, figure, blockquote { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+.mono { font-family: var(--mono); font-size: var(--text-sm); letter-spacing: -0.02em; font-variant-ligatures: none; }
+.dim { color: var(--ink-2); }
+.faint { color: var(--ink-3); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ic-st { width: 16px; height: 16px; flex: none; }
+.st--todo { color: var(--st-todo); }
+.st--in_progress { color: var(--st-active); }
+.st--blocked { color: var(--st-blocked); }
+.st--completed { color: var(--st-done); }
+.st--archived { color: var(--st-archived); }
+kbd {
+  display: inline-grid; place-items: center;
+  min-width: 1.25rem; height: 1.25rem; padding: 0 0.3rem;
+  font: var(--weight-medium) var(--text-sm)/1 var(--mono); letter-spacing: -0.02em;
+  color: var(--ink-2);
+  border: 1px solid var(--line-2); border-radius: var(--r-sm);
+  background: transparent;
+}
+
+/* ---- Glass --------------------------------------------------------------- */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass { background: var(--glass-solid); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--glass-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---- Buttons ------------------------------------------------------------- */
+.btn {
+  display: inline-flex; align-items: center; gap: 0.5rem;
+  height: 2rem; padding: 0 0.75rem;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line-2);
+  background: transparent;
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.btn kbd { margin-right: -0.25rem; }
+.btn--primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.btn--primary kbd { color: var(--on-action); border-color: color-mix(in oklab, var(--on-action) 35%, transparent); }
+.btn--approve { background: var(--approve); color: var(--on-approve); border-color: var(--approve); }
+.btn--approve kbd { color: var(--on-approve); border-color: color-mix(in oklab, var(--on-approve) 35%, transparent); }
+.btn--quiet { border-color: transparent; color: var(--ink-2); }
+.btn--icon { width: 2rem; padding: 0; justify-content: center; }
+.btn--sm { height: 1.75rem; padding: 0 0.5rem; }
+@media (hover: hover) {
+  .btn:hover { background: var(--surface-2); }
+  .btn--quiet:hover { color: var(--ink); }
+  .btn--primary:hover { background: color-mix(in oklab, var(--action) 88%, var(--surface)); }
+  .btn--approve:hover { background: color-mix(in oklab, var(--approve) 88%, var(--ink)); }
+}
+.btn { transition: background-color 120ms linear, color 120ms linear; }
+
+/* ---- Shell --------------------------------------------------------------- */
+.shell {
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  min-height: 100dvh;
+}
+.shell[data-rail="collapsed"] { grid-template-columns: var(--rail-collapsed) minmax(0, 1fr); }
+
+.rail {
+  position: sticky; top: 0; height: 100dvh;
+  display: flex; flex-direction: column; gap: 1rem;
+  padding: 0.5rem;
+  border-right: 1px solid var(--line);
+  z-index: 6;
+  overflow: hidden;
+}
+.rail-head { display: flex; align-items: center; justify-content: space-between; height: 2rem; padding-left: 0.5rem; }
+.brand { font-size: var(--text-md); font-weight: var(--weight-strong); letter-spacing: -0.015em; }
+.ws {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 0.5rem;
+  padding: 0.375rem 0.5rem; border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  text-align: left; background: transparent; width: 100%;
+}
+.ws small { grid-column: 1; color: var(--ink-2); font: inherit; font-family: var(--mono); letter-spacing: -0.02em; }
+.ws .ic { grid-row: 1 / span 2; grid-column: 2; color: var(--ink-3); }
+.nav-group { display: grid; gap: 1px; }
+.nav-label { padding: 0 0.5rem 0.25rem; color: var(--ink-2); font-weight: var(--weight-medium); }
+.nav-link {
+  display: flex; align-items: center; gap: 0.625rem;
+  height: 2rem; padding: 0 0.5rem;
+  border-radius: var(--r-md);
+  color: var(--ink-2); text-decoration: none;
+}
+.nav-link .count { margin-left: auto; font-family: var(--mono); letter-spacing: -0.02em; color: var(--ink-2); }
+.nav-link[aria-current="page"] { color: var(--ink); background: var(--line); }
+.nav-link[aria-current="page"] .ic { color: var(--ink); }
+@media (hover: hover) { .nav-link:hover { color: var(--ink); background: var(--line); } }
+.rail-foot { margin-top: auto; display: grid; gap: 0.5rem; }
+.who { display: flex; align-items: center; gap: 0.5rem; padding: 0 0.5rem; }
+.avatar {
+  display: inline-grid; place-items: center; flex: none;
+  width: 1.375rem; height: 1.375rem; border-radius: 50%;
+  background: var(--surface-3); color: var(--ink);
+  font-size: var(--text-sm); font-weight: var(--weight-strong); line-height: 1;
+  letter-spacing: -0.02em;
+}
+.who-text { display: grid; line-height: 1.3; min-width: 0; }
+.who-text span:last-child { color: var(--ink-2); }
+.demo-note { padding: 0.5rem; color: var(--ink-2); border-top: 1px solid var(--line); }
+
+.shell[data-rail="collapsed"] .rail :is(.label, .count, .nav-label, .ws, .who-text, .demo-note, .brand) { display: none; }
+.shell[data-rail="collapsed"] .rail-head { justify-content: center; padding: 0; }
+.shell[data-rail="collapsed"] .nav-link { justify-content: center; padding: 0; }
+.shell[data-rail="collapsed"] .who { justify-content: center; padding: 0; }
+
+.pane { min-width: 0; display: flex; flex-direction: column; }
+.topbar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 0.75rem;
+  height: var(--bar); padding: 0 0.75rem 0 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.menu-btn { display: none; }
+.crumbs { display: flex; align-items: center; gap: 0.375rem; color: var(--ink-2); white-space: nowrap; min-width: 0; }
+.crumbs .ic { width: 14px; height: 14px; color: var(--ink-3); }
+.crumbs [aria-current] { color: var(--ink); font-weight: var(--weight-medium); }
+.palette-trigger {
+  margin-left: auto;
+  display: flex; align-items: center; gap: 0.5rem;
+  width: min(22rem, 40vw); height: 2rem; padding: 0 0.375rem 0 0.625rem;
+  border: 1px solid var(--line-2); border-radius: var(--r-md);
+  background: transparent; color: var(--ink-2); text-align: left;
+}
+.palette-trigger span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-end { display: flex; align-items: center; gap: 0.25rem; }
+.bell { position: relative; }
+.bell .dot {
+  position: absolute; top: 0.375rem; right: 0.375rem;
+  width: 0.4375rem; height: 0.4375rem; border-radius: 50%;
+  background: var(--ink); box-shadow: 0 0 0 2px var(--glass-solid);
+}
+
+/* ---- Page toolbar -------------------------------------------------------- */
+.toolbar {
+  display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;
+  min-height: 3.25rem; padding: 0.625rem 1rem;
+}
+.toolbar h1 { font-size: var(--text-md); font-weight: var(--weight-strong); letter-spacing: -0.015em; }
+.toolbar .summary { color: var(--ink-2); }
+.toolbar .spacer { flex: 1; }
+.seg {
+  display: inline-flex; padding: 2px; gap: 2px;
+  border: 1px solid var(--line-2); border-radius: var(--r-md);
+}
+.seg button {
+  height: 1.625rem; padding: 0 0.625rem; border: 0; border-radius: 6px;
+  background: transparent; color: var(--ink-2); font-weight: var(--weight-medium);
+}
+.seg [aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
+
+/* ---- Popover, palette, toast -------------------------------------------- */
+.popover {
+  position: absolute; z-index: 20;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-edge);
+  padding: 0.25rem;
+}
+.menu-item {
+  display: flex; align-items: center; gap: 0.625rem;
+  width: 100%; height: 2rem; padding: 0 0.5rem;
+  border: 0; border-radius: var(--r-md); background: transparent; text-align: left;
+}
+.menu-item kbd { margin-left: auto; }
+.menu-item[aria-checked="true"], .menu-item.is-cursor { background: var(--line-2); }
+.menu-item .check { margin-left: auto; color: var(--ink); }
+.menu-item .check + kbd { margin-left: 0.5rem; }
+.menu-note { padding: 0.5rem 0.5rem 0.375rem; margin-top: 0.25rem; border-top: 1px solid var(--line); color: var(--ink-2); }
+
+.scrim { position: fixed; inset: 0; z-index: 40; background: rgb(0 0 0 / 0.4); display: grid; justify-items: center; align-items: start; padding-top: 12vh; }
+.scrim[hidden] { display: none; }
+.palette { width: min(36rem, calc(100vw - 2rem)); border-radius: var(--r-lg); box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-edge); overflow: hidden; }
+.palette-input { display: flex; align-items: center; gap: 0.625rem; height: 3rem; padding: 0 1rem; border-bottom: 1px solid var(--line); }
+.palette-input input { flex: 1; border: 0; background: transparent; outline: none; font-size: 1rem; }
+.palette-input input::placeholder { color: var(--ink-2); }
+.palette ul { padding: 0.375rem; max-height: 22rem; overflow: auto; }
+.palette .menu-item { height: 2.25rem; }
+
+.toasts { position: fixed; z-index: 50; right: 1rem; bottom: 1rem; display: grid; gap: 0.5rem; }
+.toast {
+  display: flex; align-items: center; gap: 0.625rem;
+  max-width: 26rem; padding: 0.625rem 0.75rem;
+  border-radius: var(--r-md); box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-edge);
+  animation: toast-in var(--dur-toast) var(--ease-out);
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---- Responsive shell ---------------------------------------------------- */
+@media (min-width: 48.0625rem) and (max-width: 64rem) {
+  .shell, .shell[data-rail] { grid-template-columns: var(--rail-collapsed) minmax(0, 1fr); }
+  .shell .rail :is(.label, .count, .nav-label, .ws, .who-text, .demo-note, .brand) { display: none; }
+  .shell .rail-head { justify-content: center; padding: 0; }
+  .shell .nav-link, .shell .who { justify-content: center; padding: 0; }
+}
+@media (max-width: 48rem) {
+  .shell, .shell[data-rail] { grid-template-columns: minmax(0, 1fr); }
+  .rail { position: fixed; inset: 0 auto 0 0; width: min(17rem, 85vw); transform: translateX(-100%); visibility: hidden; box-shadow: var(--shadow-float); }
+  .shell[data-rail-sheet="open"] .rail { transform: none; visibility: visible; }
+  .menu-btn { display: inline-flex; margin-left: -0.5rem; }
+  .topbar { padding: 0 0.5rem 0 0.75rem; gap: 0.5rem; }
+  .palette-trigger { width: 2rem; padding: 0; justify-content: center; border-color: transparent; }
+  .palette-trigger span, .palette-trigger kbd { display: none; }
+  .toasts { left: 0.75rem; right: 0.75rem; bottom: 5rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- Task list ----------------------------------------------------------- */
+.list-wrap { position: relative; flex: 1; background: var(--surface); border-top: 1px solid var(--line); }
+.tasks { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tasks th {
+  height: calc(2rem - 1px); padding: 0 0.5rem;
+  text-align: left; font-weight: var(--weight-medium); color: var(--ink-2);
+  border-bottom: 1px solid var(--line-2);
+  white-space: nowrap;
+}
+.tasks td {
+  height: calc(var(--row) - 1px); padding: 0 0.5rem;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tasks .c-state { width: 2.5rem; padding: 0 0 0 0.5rem; }
+.tasks .c-id { width: 4.5rem; color: var(--ink-2); }
+.tasks .c-labels { width: 8.5rem; color: var(--ink-2); }
+.tasks .c-prio { width: 6rem; }
+.tasks .c-who { width: 6.5rem; }
+.tasks .c-when { width: 4rem; text-align: right; color: var(--ink-2); }
+.tasks .c-under { width: calc(var(--drawer) + 2 * var(--inset)); padding: 0; }
+.shell[data-drawer="closed"] .tasks .c-under { width: 0; }
+.tasks tbody tr { cursor: default; }
+.tasks tbody tr.is-done .t-title, .tasks tbody tr.is-archived .t-title { color: var(--ink-2); }
+.tasks tbody tr[aria-selected="true"] td { background: var(--surface-3); }
+.tasks tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 2px 0 0 var(--ink); }
+.tasks tbody tr.is-cursor:not([aria-selected="true"]) td { background: var(--surface-2); }
+@media (hover: hover) { .tasks tbody tr:not([aria-selected="true"]):hover td { background: var(--surface-2); } }
+
+.state-btn {
+  display: grid; place-items: center;
+  width: 1.75rem; height: 1.75rem; padding: 0;
+  border: 0; border-radius: 6px; background: transparent;
+}
+@media (hover: hover) { .state-btn:hover { background: var(--line-2); } }
+.cell-title { display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
+.t-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lock {
+  display: inline-flex; align-items: center; gap: 0.25rem; flex: none;
+  height: 1.25rem; padding: 0 0.4375rem 0 0.3125rem;
+  border: 1px solid var(--line-2); border-radius: 999px;
+  color: var(--ink-2); line-height: 1;
+}
+.lock .ic { width: 12px; height: 12px; color: var(--st-blocked); }
+.held { display: inline-flex; align-items: center; gap: 0.25rem; flex: none; color: var(--ink-2); }
+.held .ic { width: 14px; height: 14px; color: var(--st-held); }
+.prio { display: inline-flex; align-items: center; gap: 0.4375rem; color: var(--ink-2); }
+.prio svg { width: 14px; height: 14px; color: var(--ink-2); }
+.person { display: inline-flex; align-items: center; gap: 0.4375rem; min-width: 0; }
+.person .avatar { width: 1.25rem; height: 1.25rem; }
+.list-foot { padding: 0.75rem 1rem 2rem; color: var(--ink-2); }
+
+/* ---- Inspector drawer ---------------------------------------------------- */
+.drawer {
+  --ink-3: var(--ink-2); /* glass text never drops below the second ink */
+  position: fixed; z-index: 8;
+  top: calc(var(--bar) + var(--inset)); right: var(--inset); bottom: var(--inset);
+  width: var(--drawer);
+  display: flex; flex-direction: column;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-float), inset 0 1px 0 var(--glass-edge);
+  animation: drawer-in var(--dur-drawer) var(--ease-out);
+}
+.drawer[hidden] { display: none; }
+@keyframes drawer-in { from { opacity: 0; transform: translateX(1rem); } }
+.d-head { display: grid; gap: 0.5rem; padding: 0.625rem 0.625rem 0.875rem 1rem; border-bottom: 1px solid var(--line); }
+.d-top { display: flex; align-items: center; gap: 0.25rem; min-height: 2rem; }
+.d-crumb { display: flex; align-items: center; gap: 0.25rem; min-width: 0; margin-right: auto; color: var(--ink-2); text-decoration: none; }
+.d-crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.d-crumb .ic { width: 14px; height: 14px; }
+@media (hover: hover) { .d-crumb:hover { color: var(--ink); } }
+.d-title { font-size: var(--text-lg); font-weight: var(--weight-strong); line-height: 1.3; letter-spacing: -0.015em; padding-right: 0.5rem; text-wrap: balance; }
+.d-meta { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.state-pick {
+  display: inline-flex; align-items: center; gap: 0.375rem;
+  height: 1.75rem; padding: 0 0.5rem 0 0.375rem;
+  border: 1px solid var(--line-2); border-radius: var(--r-md); background: transparent;
+  font-weight: var(--weight-medium);
+}
+.state-pick .ic { width: 14px; height: 14px; color: var(--ink-2); }
+.d-body { flex: 1; overflow: auto; padding: 0 1rem; overscroll-behavior: contain; }
+.d-sec { padding: 0.875rem 0; border-bottom: 1px solid var(--line); }
+.d-sec:last-child { border-bottom: 0; }
+.d-sec h3 { display: flex; align-items: baseline; gap: 0.5rem; margin-bottom: 0.5rem; font-size: var(--text-sm); font-weight: var(--weight-strong); }
+.d-sec h3 .dim { font-weight: 400; }
+.d-sec h3 .btn { margin-left: auto; }
+.fields { display: grid; grid-template-columns: 6rem minmax(0, 1fr); }
+.fields dt { display: flex; align-items: center; min-height: 1.75rem; color: var(--ink-2); }
+.fields dd { display: flex; align-items: center; gap: 0.4375rem; min-height: 1.75rem; min-width: 0; }
+.fields dd .dim { margin-left: 0.125rem; }
+.desc { color: var(--ink); max-width: 60ch; }
+.sub-h { display: flex; align-items: center; gap: 0.375rem; margin: 0.25rem 0; color: var(--ink-2); font-weight: var(--weight-medium); }
+.sub-h .ic { width: 14px; height: 14px; }
+.links { display: grid; margin: 0 -0.5rem 0.5rem; }
+.links li {
+  display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0.5rem;
+  min-height: 2rem; padding: 0 0.5rem; border-radius: var(--r-md);
+}
+@media (hover: hover) { .links li:hover { background: var(--line); } }
+.links .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.links .r { color: var(--ink-2); display: flex; gap: 0.625rem; }
+.links .holding { color: var(--ink); }
+.progress { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; font-weight: 400; color: var(--ink-2); }
+.progress i { display: block; width: 3rem; height: 3px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.progress i::before { content: ""; display: block; width: var(--p); height: 100%; background: var(--st-done); }
+.timeline { display: grid; }
+.timeline li { position: relative; display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); gap: 0.625rem; padding-bottom: 0.875rem; }
+.timeline li:not(:last-child)::before { content: ""; position: absolute; left: calc(0.625rem - 0.5px); top: 1.5rem; bottom: 0.125rem; width: 1px; background: var(--line-2); }
+.node { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; border-radius: 50%; border: 1px solid var(--line-2); color: var(--ink-2); }
+.node .ic, .node .ic-st { width: 12px; height: 12px; }
+.ev-head { display: flex; align-items: baseline; gap: 0.5rem; }
+.ev-head b { font-weight: var(--weight-strong); }
+.ev-head time { margin-left: auto; color: var(--ink-2); flex: none; }
+.ev-quote { margin-top: 0.25rem; padding-left: 0.625rem; border-left: 2px solid var(--line-2); color: var(--ink); }
+.ev-meta { margin-top: 0.25rem; color: var(--ink-2); }
+.comment { display: grid; grid-template-columns: 1.375rem minmax(0, 1fr); gap: 0.625rem; margin-bottom: 0.75rem; }
+.comment .ev-head { margin-bottom: 0.125rem; }
+.composer { border: 1px solid var(--line-strong-glass); border-radius: var(--r-md); background: color-mix(in oklab, var(--surface) 55%, transparent); }
+.composer textarea { display: block; width: 100%; min-height: 3.5rem; padding: 0.5rem 0.625rem; border: 0; background: transparent; resize: vertical; outline: none; }
+.composer textarea::placeholder { color: var(--ink-2); }
+.composer:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.composer-foot { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; padding: 0.25rem 0.375rem 0.375rem; color: var(--ink-2); }
+.d-foot { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; min-height: 2.5rem; padding: 0.375rem 1rem; border-top: 1px solid var(--line); color: var(--ink-2); }
+.d-foot span { display: inline-flex; align-items: center; gap: 0.25rem; }
+
+/* ---- State picker -------------------------------------------------------- */
+.picker { --ink-3: var(--ink-2); width: 16.5rem; left: 0.75rem; top: calc(2rem + 5 * var(--row) + 0.25rem); }
+.picker-head { padding: 0.375rem 0.5rem 0.25rem; color: var(--ink-2); font-weight: var(--weight-medium); }
+
+/* ---- Widths ------------------------------------------------------------- */
+@media (max-width: 100rem) { .shell[data-drawer="open"] .tasks .c-labels { display: none; } }
+@media (max-width: 64rem) { .tasks :is(.c-labels, .c-who) { display: none; } }
+@media (max-width: 56rem) { .tasks :is(.c-prio, .c-id) { display: none; } }
+@media (max-width: 48rem) {
+  .tasks .c-under { display: none; }
+  .toolbar .summary { flex-basis: 100%; order: 3; }
+  .toolbar .seg, .toolbar .hide-sm { display: none; }
+  .drawer {
+    inset: 0; width: auto; border-radius: 0;
+    box-shadow: none;
+    animation-name: sheet-in;
+  }
+  .picker[data-open="initial"] { display: none; }
+  .picker { position: fixed; left: 0.75rem; right: 0.75rem; top: auto; bottom: 0.75rem; width: auto; z-index: 30; }
+  .d-foot { display: none; }
+}
+@keyframes sheet-in { from { opacity: 0; transform: translateY(1.5rem); } }
+
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <!-- Interface glyphs: Lucide (ISC licence), one stroke, currentColor -->
+  <symbol id="i-tasks" viewBox="0 0 24 24"><path d="M13 5h8m-8 7h8m-8 7h8M3 17l2 2l4-4"/><rect width="6" height="6" x="3" y="4" rx="1"/></symbol>
+  <symbol id="i-approvals" viewBox="0 0 24 24"><path d="M13 5h8m-8 7h8m-8 7h8M3 17l2 2l4-4M3 7l2 2l4-4"/></symbol>
+  <symbol id="i-brief" viewBox="0 0 24 24"><path d="M15 18h-5m8-4h-8m-6 8h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-4 0v-9a2 2 0 0 1 2-2h2"/><rect width="8" height="4" x="10" y="6" rx="1"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0m-10.47-5.674A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0a2.34 2.34 0 0 0 3.319 1.915a2.34 2.34 0 0 1 2.33 4.033a2.34 2.34 0 0 0 0 3.831a2.34 2.34 0 0 1-2.33 4.033a2.34 2.34 0 0 0-3.319 1.915a2.34 2.34 0 0 1-4.659 0a2.34 2.34 0 0 0-3.32-1.915a2.34 2.34 0 0 1-2.33-4.033a2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21l-4.34-4.34"/><circle cx="11" cy="11" r="8"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18l6-6l-6-6"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9l6 6l6-6"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path d="m7 15l5 5l5-5M7 9l5-5l5 5"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.46V19l4 2v-8.54z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14m-7-7v14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-10 4h4"/></symbol>
+  <symbol id="i-restore" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9a9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2m16 0h2m-7-1v2m-6-2v2"/></symbol>
+  <symbol id="i-hourglass" viewBox="0 0 24 24"><path d="M5 22h14M5 2h14m-2 20v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></symbol>
+  <symbol id="i-corner" viewBox="0 0 24 24"><path d="m15 10l5 5l-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m5 12l7-7l7 7M12 19V5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m19 12l-7 7l-7-7M12 5v14"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18l-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4m0 4h.01"/></symbol>
+  <symbol id="i-arrow-up-right" viewBox="0 0 24 24"><path d="M7 7h10v10M7 17L17 7"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></symbol>
+  <!-- Priority: bars in one ink -->
+  <symbol id="p-high" viewBox="0 0 16 16"><rect x="2" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="6.5" y="5.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="11" y="2" width="3" height="12" rx="1" fill="currentColor"/></symbol>
+  <symbol id="p-medium" viewBox="0 0 16 16"><rect x="2" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="6.5" y="5.5" width="3" height="8.5" rx="1" fill="currentColor"/><rect x="11" y="2" width="3" height="12" rx="1" fill="currentColor" opacity=".28"/></symbol>
+  <symbol id="p-low" viewBox="0 0 16 16"><rect x="2" y="9" width="3" height="5" rx="1" fill="currentColor"/><rect x="6.5" y="5.5" width="3" height="8.5" rx="1" fill="currentColor" opacity=".28"/><rect x="11" y="2" width="3" height="12" rx="1" fill="currentColor" opacity=".28"/></symbol>
+  <!-- Five task states: shape and colour both carry the state -->
+  <symbol id="s-todo" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="s-in_progress" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 4a4 4 0 0 1 0 8z" fill="currentColor"/></symbol>
+  <symbol id="s-blocked" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.25 8h5.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></symbol>
+  <symbol id="s-completed" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.75" fill="currentColor"/><path d="m5.25 8.25l1.9 1.9l3.6-3.9" fill="none" stroke="var(--surface)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="s-archived" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.2 2.2"/><path d="M5.5 7h5m-5 0v3h5V7" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="shell" data-rail="open" data-drawer="open">
+    <aside class="rail glass" id="rail" aria-label="Sidebar">
+      <div class="rail-head">
+        <span class="brand">Taskify</span>
+        <button type="button" class="btn btn--quiet btn--icon" id="rail-toggle" aria-label="Collapse sidebar" aria-pressed="false" aria-keyshortcuts="["><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg></button>
+      </div>
+      <button type="button" class="ws" aria-label="Switch workspace. Current: Demo workspace">
+        <span class="label">Demo workspace</span>
+        <small>ws_demo</small>
+        <svg class="ic" aria-hidden="true"><use href="#i-updown"/></svg>
+      </button>
+      <nav aria-label="Main" class="nav-group">
+        <a class="nav-link" href="tasks.html" aria-current="page"><svg class="ic" aria-hidden="true"><use href="#i-tasks"/></svg><span class="label">Tasks</span><span class="count">15</span></a>
+        <a class="nav-link" href="approvals.html"><svg class="ic" aria-hidden="true"><use href="#i-approvals"/></svg><span class="label">Approvals</span><span class="count">6</span></a>
+        <a class="nav-link" href="#"><svg class="ic" aria-hidden="true"><use href="#i-brief"/></svg><span class="label">Brief</span></a>
+        <a class="nav-link" href="#"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="label">Notifications</span><span class="count">2</span></a>
+        <a class="nav-link" href="#"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg><span class="label">Admin</span></a>
+      </nav>
+      <nav aria-label="Views" class="nav-group">
+        <p class="nav-label">Views</p>
+        <a class="nav-link" href="#"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg><span class="label">My tasks</span><span class="count">13</span></a>
+        <a class="nav-link" href="#"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg><span class="label">Blocked</span><span class="count">3</span></a>
+        <a class="nav-link" href="#"><svg class="ic" aria-hidden="true"><use href="#i-board"/></svg><span class="label">Board</span></a>
+      </nav>
+      <div class="rail-foot">
+        <p class="demo-note">Demo with sample data. Nothing leaves your browser.</p>
+        <div class="who"><span class="avatar" aria-hidden="true">Y</span><span class="who-text"><span class="mono">usr_demo</span><span>Member</span></span></div>
+      </div>
+    </aside>
+    <div class="pane">
+      <header class="topbar glass">
+        <button type="button" class="btn btn--quiet btn--icon menu-btn" id="menu-btn" aria-label="Open navigation" aria-controls="rail" aria-expanded="false"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+        <nav class="crumbs" aria-label="Breadcrumb"><span>Demo workspace</span><svg class="ic" aria-hidden="true"><use href="#i-chev-r"/></svg><span aria-current="page">Tasks</span></nav>
+        <button type="button" class="palette-trigger" id="palette-open" aria-label="Search or run a command" aria-keyshortcuts="Control+K Meta+K"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Search or run a command</span><kbd>Ctrl K</kbd></button>
+        <div class="topbar-end">
+          <button type="button" class="btn btn--quiet btn--icon bell" aria-label="Notifications, 2 unread"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg><span class="dot" aria-hidden="true"></span></button>
+        </div>
+      </header>
+      <main id="main">
+        <div class="toolbar">
+          <h1>Tasks</h1>
+          <p class="summary">16 tasks with 1 archived shown. 3 blocked, 5 waiting on a proposal.</p>
+          <span class="spacer"></span>
+          <div class="seg" role="group" aria-label="View"><button type="button" aria-pressed="true">List</button><button type="button" aria-pressed="false">Board</button></div>
+          <button type="button" class="btn hide-sm"><svg class="ic" aria-hidden="true"><use href="#i-filter"/></svg>Filter</button>
+          <button type="button" class="btn btn--primary"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>New task<kbd>C</kbd></button>
+        </div>
+        <div class="list-wrap">
+          <table class="tasks" role="grid" aria-label="Tasks, sorted by last update">
+            <thead>
+              <tr>
+                <th class="c-state" scope="col"><span class="sr">State</span></th>
+                <th class="c-id" scope="col">ID</th>
+                <th class="c-title" scope="col">Title</th>
+                <th class="c-labels" scope="col">Labels</th>
+                <th class="c-prio" scope="col">Priority</th>
+                <th class="c-who" scope="col">Assignee</th>
+                <th class="c-when" scope="col">Updated</th>
+                <th class="c-under" aria-hidden="true"></th>
+              </tr>
+            </thead>
+            <tbody>
+        <tr aria-selected="false" data-id="T-005">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: To do. Change state" aria-haspopup="menu"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg></button></td>
+          <td class="c-id mono">T-005</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Payment webhook retries are flooding the logs</span><span class="held"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span>Proposal</span></span></div></td>
+          <td class="c-labels">payments, ops</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>8m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-011">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: In progress. Change state" aria-haspopup="menu"><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg></button></td>
+          <td class="c-id mono">T-011</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Cap payment webhook retries at three</span></div></td>
+          <td class="c-labels">payments</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-high"/></svg>High</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>12m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-001">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: In progress. Change state" aria-haspopup="menu"><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg></button></td>
+          <td class="c-id mono">T-001</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Launch the new pricing page</span></div></td>
+          <td class="c-labels">growth, launch</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-high"/></svg>High</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>15m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-003">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: In progress. Change state" aria-haspopup="menu"><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg></button></td>
+          <td class="c-id mono">T-003</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Design the plan comparison table</span></div></td>
+          <td class="c-labels">growth</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>40m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="true" data-id="T-004">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Blocked. Change state" aria-haspopup="menu" aria-expanded="true" aria-controls="picker"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg></button></td>
+          <td class="c-id mono">T-004</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Publish the page and update the sitemap</span><span class="lock" title="Blocked by a dependency"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Waits on 1</span></div></td>
+          <td class="c-labels">growth</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>40m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-010">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Blocked. Change state" aria-haspopup="menu"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg></button></td>
+          <td class="c-id mono">T-010</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Announce the new pricing to customers</span><span class="lock" title="Blocked by a dependency"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Waits on 1</span></div></td>
+          <td class="c-labels">growth, launch</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>40m</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-014">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: In progress. Change state" aria-haspopup="menu"><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg></button></td>
+          <td class="c-id mono">T-014</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Add keyboard shortcuts to the board view</span></div></td>
+          <td class="c-labels">web</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>1h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr class="is-done" aria-selected="false" data-id="T-002">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Completed. Change state" aria-haspopup="menu"><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg></button></td>
+          <td class="c-id mono">T-002</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Write the pricing copy</span></div></td>
+          <td class="c-labels">growth</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>3h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-006">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: To do. Change state" aria-haspopup="menu"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg></button></td>
+          <td class="c-id mono">T-006</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Write the Q1 planning doc</span><span class="held"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span>Proposal</span></span></div></td>
+          <td class="c-labels">planning</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>5h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-013">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: To do. Change state" aria-haspopup="menu"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg></button></td>
+          <td class="c-id mono">T-013</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Rotate the payment provider signing key</span><span class="held"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span>Proposal</span></span></div></td>
+          <td class="c-labels">payments, ops</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-high"/></svg>High</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">A</span><span class="mono">usr_admin</span></span></td>
+          <td class="c-when mono"><time>6h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-007">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Blocked. Change state" aria-haspopup="menu"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg></button></td>
+          <td class="c-id mono">T-007</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Upgrade the database to Postgres 17</span><span class="held"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span>Proposal</span></span></div></td>
+          <td class="c-labels">ops</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>8h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-009">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: To do. Change state" aria-haspopup="menu"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg></button></td>
+          <td class="c-id mono">T-009</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Set up the on-call rota</span><span class="held"><svg class="ic" aria-hidden="true"><use href="#i-hourglass"/></svg><span>Proposal</span></span></div></td>
+          <td class="c-labels">ops</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-low"/></svg>Low</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">A</span><span class="mono">usr_admin</span></span></td>
+          <td class="c-when mono"><time>15h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr aria-selected="false" data-id="T-012">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: To do. Change state" aria-haspopup="menu"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg></button></td>
+          <td class="c-id mono">T-012</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Move nightly exports to the new bucket</span></div></td>
+          <td class="c-labels">ops</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-low"/></svg>Low</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>20h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr class="is-done" aria-selected="false" data-id="T-016">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Completed. Change state" aria-haspopup="menu"><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg></button></td>
+          <td class="c-id mono">T-016</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Fix focus order in the approvals queue</span></div></td>
+          <td class="c-labels">web</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg>Medium</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>22h</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr class="is-done" aria-selected="false" data-id="T-008">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Completed. Change state" aria-haspopup="menu"><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg></button></td>
+          <td class="c-id mono">T-008</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Review the accessibility audit</span></div></td>
+          <td class="c-labels">web</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-low"/></svg>Low</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>1d</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+        <tr class="is-archived" aria-selected="false" data-id="T-015">
+          <td class="c-state"><button type="button" class="state-btn" aria-label="State: Archived. Change state" aria-haspopup="menu"><svg class="ic-st st--archived" aria-hidden="true"><use href="#s-archived"/></svg></button></td>
+          <td class="c-id mono">T-015</td>
+          <td class="c-title"><div class="cell-title"><span class="t-title">Archive the old plans page</span></div></td>
+          <td class="c-labels">web</td>
+          <td class="c-prio"><span class="prio"><svg aria-hidden="true"><use href="#p-low"/></svg>Low</span></td>
+          <td class="c-who"><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></td>
+          <td class="c-when mono"><time>2d</time></td>
+          <td class="c-under" aria-hidden="true"></td>
+        </tr>
+            </tbody>
+          </table>
+        <div class="popover glass picker" id="picker" role="menu" aria-label="Set state" data-open="initial">
+          <p class="picker-head">Set state</p>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false"><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg>To do<kbd>1</kbd></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false"><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg>In progress<kbd>2</kbd></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="true"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg>Blocked<svg class="ic check" aria-hidden="true"><use href="#i-check"/></svg><kbd>3</kbd></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false"><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg>Completed<kbd>4</kbd></button>
+          <button type="button" class="menu-item" role="menuitemradio" aria-checked="false"><svg class="ic-st st--archived" aria-hidden="true"><use href="#s-archived"/></svg>Archived<kbd>5</kbd></button>
+          <p class="menu-note">Set by a dependency. It waits for Design the plan comparison table.</p>
+        </div>
+          <p class="list-foot">16 tasks. Times are since the last update.</p>
+        </div>
+      </main>
+    </div>
+  <aside class="drawer glass" id="drawer" aria-label="Task details: Publish the page and update the sitemap">
+    <header class="d-head">
+      <div class="d-top">
+        <a class="d-crumb" href="#"><svg class="ic" aria-hidden="true"><use href="#i-corner"/></svg><span>Launch the new pricing page</span></a>
+        <button type="button" class="btn btn--sm"><svg class="ic" aria-hidden="true"><use href="#i-archive"/></svg>Archive</button>
+        <button type="button" class="btn btn--quiet btn--icon" id="drawer-close" aria-label="Close details" aria-keyshortcuts="Escape"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>
+      </div>
+      <h2 class="d-title">Publish the page and update the sitemap</h2>
+      <div class="d-meta">
+        <button type="button" class="state-pick" aria-label="State: Blocked. Change state" aria-haspopup="menu"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg>Blocked<svg class="ic" aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+        <span class="lock"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Waits on 1 task</span>
+        <span class="mono dim">T-004 · v2</span>
+      </div>
+    </header>
+    <div class="d-body">
+      <section class="d-sec" aria-label="Fields">
+        <dl class="fields">
+          <dt>Status</dt><dd><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg>Blocked<span class="dim">by a dependency</span></dd>
+          <dt>Priority</dt><dd><span class="prio"><svg aria-hidden="true"><use href="#p-medium"/></svg></span>Medium</dd>
+          <dt>Assignee</dt><dd><span class="person"><span class="avatar" aria-hidden="true">Y</span><span>You</span></span></dd>
+          <dt>Due</dt><dd class="dim">No due date</dd>
+          <dt>Labels</dt><dd>growth</dd>
+          <dt>Created</dt><dd><span class="mono">8h</span><span class="dim">by the Decomposer, approved by you</span></dd>
+          <dt>Updated</dt><dd><span class="mono">40m</span></dd>
+        </dl>
+      </section>
+      <section class="d-sec" aria-labelledby="h-desc">
+        <h3 id="h-desc">Description</h3>
+        <p class="desc">Put the new page live at /pricing, add it to sitemap.xml and ask search engines to recrawl.</p>
+      </section>
+      <section class="d-sec" aria-labelledby="h-deps">
+        <h3 id="h-deps">Dependencies <span class="dim">3</span><button type="button" class="btn btn--quiet btn--sm"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Add</button></h3>
+        <p class="sub-h"><svg class="ic" aria-hidden="true"><use href="#i-up"/></svg>Waits for</p>
+        <ul class="links">
+          <li><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg><span class="t">Write the pricing copy</span><span class="r"><span>Completed</span><time class="mono">3h</time></span></li>
+          <li><svg class="ic-st st--in_progress" aria-hidden="true"><use href="#s-in_progress"/></svg><span class="t holding">Design the plan comparison table</span><span class="r"><span>In progress</span><time class="mono">40m</time></span></li>
+        </ul>
+        <p class="sub-h"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg>Blocks</p>
+        <ul class="links">
+          <li><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg><span class="t">Announce the new pricing to customers</span><span class="r"><span>Blocked</span><time class="mono">40m</time></span></li>
+        </ul>
+      </section>
+      <section class="d-sec" aria-labelledby="h-sub">
+        <h3 id="h-sub">Subtasks <span class="progress" style="--p:50%"><i aria-hidden="true"></i>1 of 2 done</span></h3>
+        <ul class="links">
+          <li><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg><span class="t">Add the new page to sitemap.xml</span><span class="r"><time class="mono">2h</time></span></li>
+          <li><svg class="ic-st st--todo" aria-hidden="true"><use href="#s-todo"/></svg><span class="t">Redirect /plans to /pricing</span><span class="r"><time class="mono">40m</time></span></li>
+        </ul>
+      </section>
+      <section class="d-sec" aria-labelledby="h-time">
+        <h3 id="h-time">Agent timeline</h3>
+        <ol class="timeline">
+          <li>
+            <span class="node"><svg class="ic" aria-hidden="true"><use href="#i-bot"/></svg></span>
+            <div>
+              <p class="ev-head"><span><b>Decomposer</b> split the launch into three tasks</span><time class="mono">8h</time></p>
+              <p class="ev-quote">The launch has three clear steps, and publishing has to wait for the other two.</p>
+              <p class="ev-meta mono">job 0101 · turn 1 · CreateSubtaskDAG · done</p>
+            </div>
+          </li>
+          <li>
+            <span class="node"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg></span>
+            <div>
+              <p class="ev-head"><span>Set to <b>Blocked</b>: waits for 2 tasks</span><time class="mono">8h</time></p>
+            </div>
+          </li>
+          <li>
+            <span class="node"><svg class="ic-st st--completed" aria-hidden="true"><use href="#s-completed"/></svg></span>
+            <div>
+              <p class="ev-head"><span><b>Write the pricing copy</b> completed, 1 of 2 left</span><time class="mono">3h</time></p>
+            </div>
+          </li>
+        </ol>
+      </section>
+      <section class="d-sec" aria-labelledby="h-com">
+        <h3 id="h-com">Comments <span class="dim">1</span></h3>
+        <div class="comment">
+          <span class="avatar" aria-hidden="true">A</span>
+          <div>
+            <p class="ev-head"><span class="mono">usr_admin</span><time class="mono">35m</time></p>
+            <p>Once the table is in, I will check the sitemap diff before we publish.</p>
+          </div>
+        </div>
+        <form class="composer" onsubmit="return false">
+          <label class="sr" for="comment">Write a comment</label>
+          <textarea id="comment" rows="2" placeholder="Write a comment. Type @ to mention someone."></textarea>
+          <div class="composer-foot"><span><kbd>Ctrl</kbd> <kbd>Enter</kbd></span><button type="submit" class="btn btn--sm">Comment</button></div>
+        </form>
+      </section>
+    </div>
+    <footer class="d-foot" aria-label="Keyboard">
+      <span><kbd>J</kbd><kbd>K</kbd> move</span>
+      <span><kbd>Enter</kbd> open</span>
+      <span><kbd>S</kbd> state</span>
+      <span><kbd>Esc</kbd> close</span>
+    </footer>
+  </aside>
+</div>
+  <div class="scrim" id="palette-scrim" hidden>
+    <div class="palette glass" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div class="palette-input"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="palette-input" type="text" placeholder="Type a command or search tasks" aria-label="Command"></div>
+      <ul role="listbox" aria-label="Commands">
+        <li><button type="button" class="menu-item is-cursor" role="option" aria-selected="true"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Create task<kbd>C</kbd></button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-tasks"/></svg>Go to Tasks<kbd>G T</kbd></button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-board"/></svg>Show the board</button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-user"/></svg>Show my tasks</button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic-st st--blocked" aria-hidden="true"><use href="#s-blocked"/></svg>Filter blocked tasks</button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-approvals"/></svg>Go to Approvals<kbd>G A</kbd></button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-brief"/></svg>Go to Brief<kbd>G B</kbd></button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-bell"/></svg>Go to Notifications<kbd>G N</kbd></button></li>
+        <li><button type="button" class="menu-item" role="option" aria-selected="false"><svg class="ic" aria-hidden="true"><use href="#i-panel"/></svg>Toggle the sidebar<kbd>[</kbd></button></li>
+      </ul>
+    </div>
+  </div>
+<script>
+(() => {
+  const shell = document.querySelector(".shell");
+  const rows = [...document.querySelectorAll(".tasks tbody tr")];
+  const drawer = document.getElementById("drawer");
+  const picker = document.getElementById("picker");
+  const palette = document.getElementById("palette-scrim");
+  let cursor = rows.findIndex((r) => r.getAttribute("aria-selected") === "true");
+  let lastFocus = null;
+  const typing = (e) => e.target.closest("input, textarea, [contenteditable]");
+  const setCursor = (i) => {
+    rows.forEach((r) => r.classList.remove("is-cursor"));
+    cursor = Math.max(0, Math.min(rows.length - 1, i));
+    rows[cursor].classList.add("is-cursor");
+    rows[cursor].scrollIntoView({ block: "nearest" });
+  };
+  const pickerOpen = () => picker.dataset.open !== "false" && getComputedStyle(picker).display !== "none";
+  const setPicker = (open) => {
+    picker.dataset.open = open ? "true" : "false";
+    picker.hidden = !open;
+    document.querySelectorAll('[aria-controls="picker"]').forEach((b) => b.setAttribute("aria-expanded", String(open)));
+  };
+  const setDrawer = (open) => {
+    drawer.hidden = !open;
+    shell.dataset.drawer = open ? "open" : "closed";
+    if (!open) setPicker(false);
+  };
+  const setPalette = (open) => {
+    palette.hidden = !open;
+    if (open) { lastFocus = document.activeElement; document.getElementById("palette-input").focus(); }
+    else if (lastFocus) lastFocus.focus();
+  };
+  document.getElementById("rail-toggle").addEventListener("click", (e) => {
+    const collapsed = shell.dataset.rail !== "collapsed";
+    shell.dataset.rail = collapsed ? "collapsed" : "open";
+    e.currentTarget.setAttribute("aria-pressed", String(collapsed));
+    e.currentTarget.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
+  });
+  document.getElementById("menu-btn").addEventListener("click", (e) => {
+    const open = shell.dataset.railSheet !== "open";
+    shell.dataset.railSheet = open ? "open" : "closed";
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+  document.getElementById("drawer-close").addEventListener("click", () => setDrawer(false));
+  document.getElementById("palette-open").addEventListener("click", () => setPalette(true));
+  palette.addEventListener("click", (e) => { if (e.target === palette) setPalette(false); });
+  document.querySelectorAll(".state-btn, .state-pick").forEach((b) => b.addEventListener("click", () => setPicker(!pickerOpen())));
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette(palette.hidden); return; }
+    if (e.key === "Escape") {
+      if (!palette.hidden) return setPalette(false);
+      if (shell.dataset.railSheet === "open") { shell.dataset.railSheet = "closed"; return; }
+      if (pickerOpen()) return setPicker(false);
+      if (!drawer.hidden) return setDrawer(false);
+      return;
+    }
+    if (typing(e) || !palette.hidden || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === "j") setCursor(cursor + 1);
+    else if (e.key === "k") setCursor(cursor - 1);
+    else if (e.key === "Enter" && e.target === document.body) setDrawer(true);
+    else if (e.key === "s") setPicker(!pickerOpen());
+    else if (e.key === "[") document.getElementById("rail-toggle").click();
+  });
+})();
+</script>
+</body>
+</html>
