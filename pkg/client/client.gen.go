@@ -301,6 +301,14 @@ type ContactUpdate struct {
 	SlackUserId *string `json:"slack_user_id"`
 }
 
+// DependencyLink defines model for DependencyLink.
+type DependencyLink struct {
+	DependsOn Uuid `json:"depends_on"`
+
+	// Version The expected version of the task, when `If-Match` is not sent.
+	Version *int `json:"version,omitempty"`
+}
+
 // Error defines model for Error.
 type Error struct {
 	Error struct {
@@ -308,8 +316,8 @@ type Error struct {
 		// `invalid_transition`, `unauthorized`, `forbidden`,
 		// `not_found`, `version_conflict`, `already_exists`,
 		// `version_required`, `rate_limited`, `agent_disabled`,
-		// `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.
-		// `upstream_error`, `upstream_unavailable`, `internal_error`.
+		// `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,
+		// `dependency_cycle`, `upstream_error`, `upstream_unavailable`, `internal_error`.
 		// A client treats a code it does not know by its status.
 		Code string `json:"code"`
 
@@ -628,6 +636,16 @@ type TaskCreate struct {
 	WorkspaceId string                  `json:"workspace_id"`
 }
 
+// TaskDependencies defines model for TaskDependencies.
+type TaskDependencies struct {
+	// Dependents The tasks that wait on this task.
+	Dependents []Task `json:"dependents"`
+
+	// DependsOn The tasks that this task waits on.
+	DependsOn []Task `json:"depends_on"`
+	TaskId    Uuid   `json:"task_id"`
+}
+
 // TaskDetail A task, as in `Task`, with its most recent comments, newest first.
 type TaskDetail struct {
 	// ArchivedAt RFC 3339 in UTC, or null.
@@ -869,6 +887,13 @@ type ListAgentJobsParams struct {
 	IfNoneMatch *IfNoneMatch `json:"If-None-Match,omitempty"`
 }
 
+// StreamEventsParams defines parameters for StreamEvents.
+type StreamEventsParams struct {
+	// Session An ID that the client selects for its session, such as one for
+	// each browser tab. It is not a credential.
+	Session *string `form:"session,omitempty" json:"session,omitempty"`
+}
+
 // ListInAppNotificationsParams defines parameters for ListInAppNotifications.
 type ListInAppNotificationsParams struct {
 	// Limit Page size, 1 to 100. Default 20.
@@ -938,6 +963,18 @@ type CompleteTaskParams struct {
 	IfMatch *IfMatch `json:"If-Match,omitempty"`
 }
 
+// LinkTaskDependencyParams defines parameters for LinkTaskDependency.
+type LinkTaskDependencyParams struct {
+	// IfMatch The task's expected version, as `"3"`, `W/"3"`, or `3`.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// UnlinkTaskDependencyParams defines parameters for UnlinkTaskDependency.
+type UnlinkTaskDependencyParams struct {
+	// IfMatch The task's expected version, as `"3"`, `W/"3"`, or `3`.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // RecordFeedbackParams defines parameters for RecordFeedback.
 type RecordFeedbackParams struct {
 	Signal         *FeedbackSignal `form:"signal,omitempty" json:"signal,omitempty"`
@@ -986,6 +1023,9 @@ type AddCommentJSONRequestBody = CommentCreate
 
 // CompleteTaskJSONRequestBody defines body for CompleteTask for application/json ContentType.
 type CompleteTaskJSONRequestBody = CompleteRequest
+
+// LinkTaskDependencyJSONRequestBody defines body for LinkTaskDependency for application/json ContentType.
+type LinkTaskDependencyJSONRequestBody = DependencyLink
 
 // RecordFeedbackJSONRequestBody defines body for RecordFeedback for application/json ContentType.
 type RecordFeedbackJSONRequestBody = FeedbackRequest
@@ -1098,6 +1138,9 @@ type ClientInterface interface {
 	// DismissAgentJob request
 	DismissAgentJob(ctx context.Context, id JobID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StreamEvents request
+	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe request
 	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -1159,6 +1202,17 @@ type ClientInterface interface {
 
 	// DecomposeTask request
 	DecomposeTask(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTaskDependencies request
+	ListTaskDependencies(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LinkTaskDependencyWithBody request with any body
+	LinkTaskDependencyWithBody(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	LinkTaskDependency(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, body LinkTaskDependencyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UnlinkTaskDependency request
+	UnlinkTaskDependency(ctx context.Context, id TaskID, dependsOn Uuid, params *UnlinkTaskDependencyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RecordFeedbackWithBody request with any body
 	RecordFeedbackWithBody(ctx context.Context, id TaskID, params *RecordFeedbackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1307,6 +1361,18 @@ func (c *Client) ApplyAgentJob(ctx context.Context, id JobID, reqEditors ...Requ
 
 func (c *Client) DismissAgentJob(ctx context.Context, id JobID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDismissAgentJobRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamEventsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1583,6 +1649,54 @@ func (c *Client) CompleteTask(ctx context.Context, id TaskID, params *CompleteTa
 
 func (c *Client) DecomposeTask(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDecomposeTaskRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) ListTaskDependencies(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTaskDependenciesRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) LinkTaskDependencyWithBody(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkTaskDependencyRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) LinkTaskDependency(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, body LinkTaskDependencyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLinkTaskDependencyRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+func (c *Client) UnlinkTaskDependency(ctx context.Context, id TaskID, dependsOn Uuid, params *UnlinkTaskDependencyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUnlinkTaskDependencyRequest(c.Server, id, dependsOn, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2210,6 +2324,55 @@ func NewDismissAgentJobRequest(server string, id JobID) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest("POST", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamEventsRequest generates requests for StreamEvents
+func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/events")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		queryValues := queryURL.Query()
+
+		if params.Session != nil {
+
+			if queryFrag, err := runtime.StyleParamWithLocation("form", true, "session", runtime.ParamLocationQuery, *params.Session); err != nil {
+				return nil, err
+			} else if parsed, err := url.ParseQuery(queryFrag); err != nil {
+				return nil, err
+			} else {
+				for k, v := range parsed {
+					for _, v2 := range v {
+						queryValues.Add(k, v2)
+					}
+				}
+			}
+
+		}
+
+		queryURL.RawQuery = queryValues.Encode()
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -3071,6 +3234,158 @@ func NewDecomposeTaskRequest(server string, id TaskID) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListTaskDependenciesRequest generates requests for ListTaskDependencies
+func NewListTaskDependenciesRequest(server string, id TaskID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tasks/%s/dependencies", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("GET", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewLinkTaskDependencyRequest calls the generic LinkTaskDependency builder with application/json body
+func NewLinkTaskDependencyRequest(server string, id TaskID, params *LinkTaskDependencyParams, body LinkTaskDependencyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewLinkTaskDependencyRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewLinkTaskDependencyRequestWithBody generates requests for LinkTaskDependency with any type of body
+func NewLinkTaskDependencyRequestWithBody(server string, id TaskID, params *LinkTaskDependencyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tasks/%s/dependencies", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("POST", queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, *params.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewUnlinkTaskDependencyRequest generates requests for UnlinkTaskDependency
+func NewUnlinkTaskDependencyRequest(server string, id TaskID, dependsOn Uuid, params *UnlinkTaskDependencyParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithLocation("simple", false, "id", runtime.ParamLocationPath, id)
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithLocation("simple", false, "depends_on", runtime.ParamLocationPath, dependsOn)
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/tasks/%s/dependencies/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest("DELETE", queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithLocation("simple", false, "If-Match", runtime.ParamLocationHeader, *params.IfMatch)
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewRecordFeedbackRequest calls the generic RecordFeedback builder with application/json body
 func NewRecordFeedbackRequest(server string, id TaskID, params *RecordFeedbackParams, body RecordFeedbackJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3616,6 +3931,9 @@ type ClientWithResponsesInterface interface {
 	// DismissAgentJobWithResponse request
 	DismissAgentJobWithResponse(ctx context.Context, id JobID, reqEditors ...RequestEditorFn) (*DismissAgentJobResponse, error)
 
+	// StreamEventsWithResponse request
+	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
+
 	// GetMeWithResponse request
 	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
@@ -3677,6 +3995,17 @@ type ClientWithResponsesInterface interface {
 
 	// DecomposeTaskWithResponse request
 	DecomposeTaskWithResponse(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*DecomposeTaskResponse, error)
+
+	// ListTaskDependenciesWithResponse request
+	ListTaskDependenciesWithResponse(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*ListTaskDependenciesResponse, error)
+
+	// LinkTaskDependencyWithBodyWithResponse request with any body
+	LinkTaskDependencyWithBodyWithResponse(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkTaskDependencyResponse, error)
+
+	LinkTaskDependencyWithResponse(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, body LinkTaskDependencyJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkTaskDependencyResponse, error)
+
+	// UnlinkTaskDependencyWithResponse request
+	UnlinkTaskDependencyWithResponse(ctx context.Context, id TaskID, dependsOn Uuid, params *UnlinkTaskDependencyParams, reqEditors ...RequestEditorFn) (*UnlinkTaskDependencyResponse, error)
 
 	// RecordFeedbackWithBodyWithResponse request with any body
 	RecordFeedbackWithBodyWithResponse(ctx context.Context, id TaskID, params *RecordFeedbackParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordFeedbackResponse, error)
@@ -3966,6 +4295,31 @@ func (r DismissAgentJobResponse) Status() string {
 
 // StatusCode returns HTTPResponse.StatusCode
 func (r DismissAgentJobResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type StreamEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON429      *TooManyRequests
+	JSON500      *InternalError
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamEventsResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -4418,6 +4772,92 @@ func (r DecomposeTaskResponse) StatusCode() int {
 	return 0
 }
 
+type ListTaskDependenciesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *TaskDependencies
+	JSON401      *Unauthorized
+	JSON404      *NotFound
+	JSON429      *TooManyRequests
+	JSON500      *InternalError
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTaskDependenciesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTaskDependenciesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type LinkTaskDependencyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *TaskUpdated
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSON413      *PayloadTooLarge
+	JSON422      *Unprocessable
+	JSON428      *PreconditionRequired
+	JSON429      *TooManyRequests
+	JSON500      *InternalError
+}
+
+// Status returns HTTPResponse.Status
+func (r LinkTaskDependencyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LinkTaskDependencyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+type UnlinkTaskDependencyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	JSON200      *TaskUpdated
+	JSON400      *BadRequest
+	JSON401      *Unauthorized
+	JSON404      *NotFound
+	JSON409      *Conflict
+	JSON428      *PreconditionRequired
+	JSON429      *TooManyRequests
+	JSON500      *InternalError
+}
+
+// Status returns HTTPResponse.Status
+func (r UnlinkTaskDependencyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UnlinkTaskDependencyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
 type RecordFeedbackResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -4783,6 +5223,15 @@ func (c *ClientWithResponses) DismissAgentJobWithResponse(ctx context.Context, i
 	return ParseDismissAgentJobResponse(rsp)
 }
 
+// StreamEventsWithResponse request returning *StreamEventsResponse
+func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error) {
+	rsp, err := c.StreamEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamEventsResponse(rsp)
+}
+
 // GetMeWithResponse request returning *GetMeResponse
 func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error) {
 	rsp, err := c.GetMe(ctx, reqEditors...)
@@ -4981,6 +5430,41 @@ func (c *ClientWithResponses) DecomposeTaskWithResponse(ctx context.Context, id 
 		return nil, err
 	}
 	return ParseDecomposeTaskResponse(rsp)
+}
+
+// ListTaskDependenciesWithResponse request returning *ListTaskDependenciesResponse
+func (c *ClientWithResponses) ListTaskDependenciesWithResponse(ctx context.Context, id TaskID, reqEditors ...RequestEditorFn) (*ListTaskDependenciesResponse, error) {
+	rsp, err := c.ListTaskDependencies(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTaskDependenciesResponse(rsp)
+}
+
+// LinkTaskDependencyWithBodyWithResponse request with arbitrary body returning *LinkTaskDependencyResponse
+func (c *ClientWithResponses) LinkTaskDependencyWithBodyWithResponse(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*LinkTaskDependencyResponse, error) {
+	rsp, err := c.LinkTaskDependencyWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkTaskDependencyResponse(rsp)
+}
+
+func (c *ClientWithResponses) LinkTaskDependencyWithResponse(ctx context.Context, id TaskID, params *LinkTaskDependencyParams, body LinkTaskDependencyJSONRequestBody, reqEditors ...RequestEditorFn) (*LinkTaskDependencyResponse, error) {
+	rsp, err := c.LinkTaskDependency(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLinkTaskDependencyResponse(rsp)
+}
+
+// UnlinkTaskDependencyWithResponse request returning *UnlinkTaskDependencyResponse
+func (c *ClientWithResponses) UnlinkTaskDependencyWithResponse(ctx context.Context, id TaskID, dependsOn Uuid, params *UnlinkTaskDependencyParams, reqEditors ...RequestEditorFn) (*UnlinkTaskDependencyResponse, error) {
+	rsp, err := c.UnlinkTaskDependency(ctx, id, dependsOn, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUnlinkTaskDependencyResponse(rsp)
 }
 
 // RecordFeedbackWithBodyWithResponse request with arbitrary body returning *RecordFeedbackResponse
@@ -5724,6 +6208,53 @@ func ParseDismissAgentJobResponse(rsp *http.Response) (*DismissAgentJobResponse,
 			return nil, err
 		}
 		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamEventsResponse parses an HTTP response from a StreamEventsWithResponse call
+func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest TooManyRequests
@@ -6798,6 +7329,224 @@ func ParseDecomposeTaskResponse(rsp *http.Response) (*DecomposeTaskResponse, err
 			return nil, err
 		}
 		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTaskDependenciesResponse parses an HTTP response from a ListTaskDependenciesWithResponse call
+func ParseListTaskDependenciesResponse(rsp *http.Response) (*ListTaskDependenciesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTaskDependenciesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskDependencies
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLinkTaskDependencyResponse parses an HTTP response from a LinkTaskDependencyWithResponse call
+func ParseLinkTaskDependencyResponse(rsp *http.Response) (*LinkTaskDependencyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LinkTaskDependencyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskUpdated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest Unprocessable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest PreconditionRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON428 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUnlinkTaskDependencyResponse parses an HTTP response from a UnlinkTaskDependencyWithResponse call
+func ParseUnlinkTaskDependencyResponse(rsp *http.Response) (*UnlinkTaskDependencyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UnlinkTaskDependencyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TaskUpdated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Conflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 428:
+		var dest PreconditionRequired
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON428 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest TooManyRequests
