@@ -32,8 +32,13 @@ test("every control on the core screens has a name", async ({ page }) => {
 
   // The session lives in memory, so move around by clicking, not by reloading.
   await page.getByRole("link", { name: "Labelled task" }).click();
-  await expect(page.getByRole("heading", { name: "Labelled task" })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Task details" }).getByRole("heading", { name: "Labelled task" })).toBeVisible();
   expect(await unnamedControls(page)).toEqual([]);
+
+  await page.keyboard.press("e");
+  await expect(page.getByRole("menu", { name: "Set the state of Labelled task" })).toBeVisible();
+  expect(await unnamedControls(page)).toEqual([]);
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Approvals" }).click();
   await expect(page.getByRole("article", { name: "Proposal from Triage agent" })).toBeVisible();
@@ -51,26 +56,27 @@ test("the core task flow works with the keyboard alone", async ({ page }) => {
   const link = page.getByRole("link", { name: "Keyboard task" });
   await expect(link).toBeVisible();
 
-  // Open the task by focusing its link and pressing Enter.
+  // Open the task by focusing its link and pressing Enter: it opens in the drawer.
   await link.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Keyboard task" })).toBeVisible();
+  const d = page.getByRole("complementary", { name: "Task details" });
+  await expect(d.getByRole("heading", { name: "Keyboard task" })).toBeVisible();
 
   // Change the priority with the arrow keys on the focused select.
-  const priority = page.getByLabel("Priority");
+  const priority = d.getByLabel("Priority");
   await priority.focus();
   await page.keyboard.press("ArrowUp");
-  await expect(page.getByText(/version 2/)).toBeVisible();
+  await expect(d.getByText(/version 2/)).toBeVisible();
 
   // Comment, then complete, from the keyboard.
-  await page.getByRole("textbox", { name: "Comment" }).focus();
+  await d.getByRole("textbox", { name: "Comment" }).focus();
   await page.keyboard.type("Done with the keyboard");
-  await page.getByRole("button", { name: "Add comment" }).focus();
+  await d.getByRole("button", { name: "Add comment" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText("Done with the keyboard")).toBeVisible();
-  await page.getByRole("button", { name: "Complete" }).focus();
+  await expect(d.getByText("Done with the keyboard")).toBeVisible();
+  await d.getByRole("button", { name: "Complete" }).focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByText(/Completed - version/)).toBeVisible();
+  await expect(d.getByText(/Completed - version/)).toBeVisible();
 });
 
 test("a board card moves with its keyboard control, and the main navigation follows Tab order", async ({ page }) => {

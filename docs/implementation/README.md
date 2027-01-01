@@ -12,7 +12,7 @@ This folder divides the open milestones in [milestones.md](../milestones.md) int
 
 Open work:
 
-- No open tasks in the code. R3 is done. The finished task lists are in the archive.
+- M16, the web workspace (F1 to F3): see section 9 below.
 - M0-07, the check against a real AgentPulse: see section 2 below.
 
 The finished task lists, the record of what we built, and the documents that we replaced are in [docs/archive](../archive/README.md).
@@ -129,7 +129,7 @@ Update this table when milestones close. M1 to M13 are done. See the [implementa
 | M0 Foundation | 7 | Done, except M0-07. M0-07 runs against a real AgentPulse when AgentPulse ships slices 40a to 40d (O1) |
 | M14 Web frontend (R3) | 13 | Done. M14-01 to M14-13 are done. The keyboard, labelled-control, and phone-width browser tests are in `web/e2e/a11y.spec.ts` and `mobile.spec.ts` |
 | M15 Python SDK | 5 | Done: `sdk/python`, with a CI job. Owner action O3 is to reserve `taskify-sdk` on the public index |
-| M16 Web workspace (F1 to F3) | to be written | Planned, web only: inspector drawer, approvals split-pane, keyboard task actions. Can start now |
+| M16 Web workspace (F1 to F3) | 9 | In review: M16-01 to M16-09, web only. See section 9 |
 | M17 Dependencies and live updates (F4, F7) | to be written | Planned: contract first, then server, CLI, SDK, web. F7 comes after F4 |
 | M18 Notification preferences (F5) | to be written | Planned: waits for AgentPulse slice 40a-4a and M0-07 |
 
@@ -139,3 +139,23 @@ Record each departure when you find it, so that we can correct the architecture 
 
 | # | Where | What the code does | Why |
 | --- | --- | --- | --- |
+| D88 | M16-04 | The web keeps the state that a task had before it was blocked in the browser (`localStorage`, key `taskify.before-blocked.<id>`). The picker uses it as its default when the task leaves `blocked`, and falls back to `in_progress`. | The server keeps `status_before_blocked`, but the API does not return it. A contract change is out of scope for M16 (no contract change in F1 to F3). Expose the field in M17 to remove the local copy. |
+| D89 | M16-06 | The web builds the dependency links (the lock pill, the route, the full-page graph) from the completed decomposer jobs and the subtasks of their parents: at most 50 jobs and 25 parents. A link that a person adds by hand (F4) does not show yet. | The API has no endpoint for the dependencies of one task. F4 adds one in M17. |
+| D90 | M16-04, M16-07 | The reason for a block, and the reason for a rejected proposal, go on the task as a comment (`Blocked: <reason>`, `Rejected the <agent>'s proposal (<tools>). Reason: <reason>`). The rejected proposal shows the reason in its outcome line. | The block transition and the dismiss endpoint take no reason. A comment keeps the reason in the audit trail without a contract change. |
+
+## 9. M16 Web workspace (F1 to F3)
+
+The web app only. There is no contract change and no new runtime dependency. [milestones.md](../milestones.md) gives the scope (F1, F2, F3) and the decisions. The accessibility spec in [architecture.md](../architecture.md) applies to each task.
+
+| ID | Task | Files | Done when | Level, size | After |
+| --- | --- | --- | --- | --- | --- |
+| M16-01 | **Shared keys.** One hook for the one-letter shortcuts. A key does nothing while a field has focus, a modifier is held, a popover or a modal dialog has the key, or the `g` chord waits for its second key. Screens add their commands to the palette, with the key of each command. | `web/src/hooks/useHotkeys.ts`, `web/src/components/PageCommands.tsx`, `CommandPalette.tsx` | A unit test shows that each key does nothing in an input, a text area, a select, and an editable region | Routine, S | none |
+| M16-02 | **Task drawer.** A 420px panel beside the list, board, approvals, and notification screens, with the same view of a task as the detail page (one shared `TaskView`). `?task=<id>` holds the open task. `Esc` closes it (in a field, the first `Esc` leaves the field), and focus goes back to the row. Focus is not trapped. Below 48rem it covers the screen. The header has the state, `Archive` or `Restore`, the graph, and the full page. | `web/src/components/TaskDrawer.tsx`, `TaskLink.tsx`, `Layout.tsx`, `web/src/pages/task-detail/TaskView.tsx` | A keyboard-only browser test opens a task, changes it, and closes the drawer with focus back on the row. A copied link opens the task after sign-in | Routine, M | M16-01 |
+| M16-03 | **Row selection.** `J` and `K` move the selection on the list, the board, and the notification feed, and `Enter` opens the task. While the drawer is open, `J` and `K` move it to the next task. | `web/src/pages/tasks/`, `web/src/pages/notifications/NotificationsPage.tsx` | Unit tests for `J`, `K`, and `Enter` | Routine, S | M16-02 |
+| M16-04 | **State picker and block.** A state button on each row and in the drawer opens the five-state picker (keys `1` to `5`). `E` opens it for the selected task, and `B` asks for a reason and blocks the task. The change uses the endpoint that matches the `taskctl` verb. A toast gives the result. Leaving `blocked` defaults to the state before (D88). | `web/src/components/TaskActions.tsx`, `web/src/hooks/useTaskActions.ts` | Unit tests: `E` then a number changes the state with the version the person saw; `B` posts the reason as a comment (D90) | Routine, M | M16-01 |
+| M16-05 | **Snooze key.** On a notification, `S` snoozes it for 2h. | `web/src/pages/notifications/NotificationsPage.tsx` | A unit test and a browser test send one snooze feedback call | Routine, S | M16-03 |
+| M16-06 | **Dependencies and the graph page.** A lock pill on a task that a dependency blocks opens the blocking task. The drawer and the detail page show the route ("Waits on", this task, "Waiting for this"). `/tasks/:id/graph` shows the graph on a full page, and the same links in words (D89). | `web/src/hooks/useDependencies.ts`, `web/src/pages/task-detail/DependencyRoute.tsx`, `web/src/pages/graph/`, `DependencyGraph.tsx` | The demo test opens the blocking task from the lock pill. The visual check shoots the graph page | Routine, M | M16-02 |
+| M16-07 | **Approvals split view.** The queue on the left, in groups by urgency (critical first), with the agent, the task, and the wait time. The decision on the right: a diff for each field (the description word by word), what the agent looked at, the run facts, and a sticky bar with `Approve` (`A`) and `Reject` (`R`). `R` asks for a reason (D90). After a decision, the next proposal gets focus. | `web/src/pages/approvals/`, `web/src/components/wordDiff.ts` | A keyboard-only browser test approves one proposal and rejects another. The rejected one shows its reason, and the rail count changes without a reload | Routine, M | M16-01 |
+| M16-08 | **Shell on a phone.** The rail becomes a panel that the menu button opens. The rail footer shows the user, and the tenant and role on a second line. | `web/src/components/Layout.tsx`, `web/src/styles.css` | The phone browser test opens the navigation from the menu button, with no sideways scroll | Routine, S | none |
+| M16-09 | **Styles, motion, and checks.** Drawer 180ms slide, toasts 160ms, none when the person asks for less motion. The contrast check passes. The demo data gets a second and a third triage proposal. The visual check shoots the drawer, the approvals split view, and the graph page. | `web/src/styles.css`, `web/src/demo/seed.ts`, `web/e2e-visual/screens.spec.ts` | CI and the visual check pass | Routine, S | M16-02 to M16-08 |
+

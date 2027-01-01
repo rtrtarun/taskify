@@ -99,14 +99,17 @@ export function useAwaitingApprovals(pollMs: number = APPROVALS_POLL_MS) {
   });
 }
 
+/** The query that reads a task for a card that shows its current values. */
+export const taskNowQuery = (taskId: string | null) => ({
+  queryKey: ["tasks", "detail", taskId] as const,
+  enabled: taskId !== null,
+  queryFn: async (): Promise<TaskDetail> => (await pollTask(taskId!, null))!.data,
+  retry: noRetryOnClientError,
+});
+
 /** useTaskNow reads a task for a card that shows its current values. */
 export function useTaskNow(taskId: string | null) {
-  return useQuery({
-    queryKey: ["tasks", "detail", taskId],
-    enabled: taskId !== null,
-    queryFn: async (): Promise<TaskDetail> => (await pollTask(taskId!, null))!.data,
-    retry: noRetryOnClientError,
-  });
+  return useQuery(taskNowQuery(taskId));
 }
 
 export type Decision = "approve" | "reject";

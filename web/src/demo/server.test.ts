@@ -95,8 +95,8 @@ describe("demo server", () => {
 
   it("applies a proposal, and says a proposal is stale once the task moved on", async () => {
     const pending = (await c("GET", "/api/v1/agent-jobs?status=awaiting_approval")).body.agent_jobs;
-    expect(pending.map((j: any) => j.agent_type).sort()).toEqual(["blocker_investigator", "triage"]);
-    const triage = pending.find((j: any) => j.agent_type === "triage");
+    expect(pending.map((j: any) => j.agent_type).sort()).toEqual(["blocker_investigator", "triage", "triage", "triage"]);
+    const triage = pending.find((j: any) => j.agent_type === "triage" && j.task_id === ids.webhooks);
 
     const applied = await c("POST", `/api/v1/agent-jobs/${triage.id}/apply`);
     expect(applied.body).toMatchObject({ changed: true, job: { status: "completed", decided_by: "usr_demo" } });

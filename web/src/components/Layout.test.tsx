@@ -64,3 +64,21 @@ test("the approvals link carries a count and the rail collapses and remembers it
   expect(screen.getByRole("button", { name: "Expand sidebar" })).toBeInTheDocument();
   expect(localStorage.getItem("taskify.rail")).toBe("1");
 });
+
+test("the menu button opens the rail as a panel, and Escape closes it with focus back on the button", async () => {
+  await setup();
+  const button = screen.getByRole("button", { name: "Open the menu" });
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  await userEvent.click(button);
+  expect(button).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByRole("link", { name: /Tasks/ })).toHaveFocus();
+  await userEvent.keyboard("{Escape}");
+  expect(button).toHaveAttribute("aria-expanded", "false");
+  expect(button).toHaveFocus();
+});
+
+test("the rail shows the user, and the tenant and role on a second line", async () => {
+  await setup();
+  const foot = screen.getByText(/usr_bob \(tenant_acme, member\)/).closest(".rail-foot")!;
+  expect(foot.querySelector(".who-meta")).toHaveTextContent("tenant_acme · member");
+});

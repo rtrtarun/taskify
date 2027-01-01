@@ -82,6 +82,25 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 5v3.5M8 10.75v.25" />
     </>
   ),
+  lock: (
+    <>
+      <rect x="3.5" y="7" width="9" height="6.5" rx="1.2" />
+      <path d="M5.5 7V5.25a2.5 2.5 0 015 0V7" />
+    </>
+  ),
+  close: <path d="M4 4l8 8M12 4l-8 8" />,
+  menu: <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />,
+  graph: (
+    <>
+      <rect x="1.75" y="6" width="4" height="4" rx="1" />
+      <rect x="10.25" y="2" width="4" height="4" rx="1" />
+      <rect x="10.25" y="10" width="4" height="4" rx="1" />
+      <path d="M5.75 8h2.25M8 4v8M8 4h2.25M8 12h2.25" />
+    </>
+  ),
+  expand: <path d="M9.5 2.75h3.75V6.5M13.25 2.75L8.5 7.5M6.5 13.25H2.75V9.5M2.75 13.25L7.5 8.5" />,
+  chevron: <path d="M4.5 6.5L8 10l3.5-3.5" />,
+  up: <path d="M4.5 9.5L8 6l3.5 3.5" />,
 };
 
 export type IconName = keyof typeof PATHS;

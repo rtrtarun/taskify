@@ -25,3 +25,8 @@ export function shortDate(iso: string | null | undefined): string {
 export function shortId(id: string): string {
   return id.slice(-4);
 }
+
+/** A value made safe to put between the double quotes of a CSS attribute selector. */
+export function quoteAttr(v: string): string {
+  return v.replace(/["\\]/g, "\\$&");
+}

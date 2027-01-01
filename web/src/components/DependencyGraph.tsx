@@ -67,7 +67,21 @@ const clip = (s: string, n = 22) => (s.length > n ? s.slice(0, n - 1) + "…" : 
  * drawn as text. The same information is in the list beside it on the
  * page, which is what a screen reader should use.
  */
-export default function DependencyGraph({ nodes, edges }: { nodes: GraphNode[]; edges: GraphEdge[] }) {
+export default function DependencyGraph({
+  nodes,
+  edges,
+  label,
+  focusId,
+  hrefFor = (id) => `/tasks/${id}`,
+}: {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  /** The name of the picture; by default it counts subtasks and links. */
+  label?: string;
+  /** A task drawn with a heavier outline: the one the page is about. */
+  focusId?: string;
+  hrefFor?: (id: string) => string;
+}) {
   const g = layoutGraph(nodes, edges);
   const rows = Math.max(1, ...g.nodes.map((n) => n.row + 1));
   const width = PAD * 2 + g.layers * W + Math.max(0, g.layers - 1) * GAP_X;
@@ -79,7 +93,7 @@ export default function DependencyGraph({ nodes, edges }: { nodes: GraphNode[]; 
     <svg
       className="dep-graph"
       role="img"
-      aria-label={`Dependency graph: ${g.nodes.length} subtasks, ${g.edges.length} links`}
+      aria-label={label ?? `Dependency graph: ${g.nodes.length} subtasks, ${g.edges.length} links`}
       viewBox={`0 0 ${width} ${height}`}
       width={width}
       height={height}
@@ -116,8 +130,8 @@ export default function DependencyGraph({ nodes, edges }: { nodes: GraphNode[]; 
         const p = pos.get(n.id)!;
         return (
           <g key={n.id} data-testid="node" data-layer={n.layer} data-status={n.status} transform={`translate(${p.x} ${p.y})`}>
-            <rect width={W} height={H} rx="6" className={`dep-node dep-${n.status}`} />
-            <Link to={`/tasks/${n.id}`}>
+            <rect width={W} height={H} rx="6" className={`dep-node dep-${n.status}${n.id === focusId ? " dep-focus" : ""}`} />
+            <Link to={hrefFor(n.id)}>
               <text x={10} y={H / 2 + 4} className="dep-label">
                 {clip(n.title)}
                 <title>{n.title}</title>

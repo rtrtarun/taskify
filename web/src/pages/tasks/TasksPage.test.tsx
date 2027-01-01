@@ -4,6 +4,8 @@ import { afterEach, vi } from "vitest";
 import type { Task } from "../../api/tasks";
 import { SessionStore } from "../../auth/session";
 import { json, meHandler, mockApi, renderWithProviders, signInAs, type Call } from "../../test-utils";
+import { useLocation } from "react-router-dom";
+import { TaskActionsProvider } from "../../components/TaskActions";
 import TasksPage from "./TasksPage";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -213,5 +215,89 @@ describe("board", () => {
     await userEvent.selectOptions(await screen.findByRole("combobox", { name: "Move Fix checkout to" }), "blocked");
     expect(await screen.findByRole("alert")).toHaveTextContent("cannot move a task from todo to blocked without a reason");
     await act(async () => {});
+  });
+});
+
+describe("keys on the list", () => {
+  const A = "0193a1b2-c3d4-7e5f-8a6b-00000000000a";
+  const B = "0193a1b2-c3d4-7e5f-8a6b-00000000000b";
+
+  function Where() {
+    const loc = useLocation();
+    return <p data-testid="address">{loc.pathname + loc.search}</p>;
+  }
+
+  async function keyed(...handlers: Parameters<typeof mockApi>) {
+    localStorage.clear();
+    const api = mockApi(meHandler("member"), ...handlers);
+    const store = new SessionStore();
+    await signInAs(store);
+    renderWithProviders(
+      <TaskActionsProvider>
+        <TasksPage pollMs={60_000} />
+        <Where />
+      </TaskActionsProvider>,
+      { route: "/tasks", store },
+    );
+    await screen.findByRole("link", { name: "Fix checkout" });
+    return api;
+  }
+
+  const two = () => list([task({ id: A, title: "Fix checkout" }), task({ id: B, title: "Second", status: "in_progress" })]);
+  const isPatchOf = (id: string) => (c: Call) => c.method === "PATCH" && c.path === `/api/v1/tasks/${id}`;
+
+  test("J and K move the selection in list order, and Enter opens the task in the drawer", async () => {
+    await keyed((c) => (isList(c) ? two() : undefined));
+    await userEvent.keyboard("j");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Second" })).toHaveFocus());
+    await userEvent.keyboard("j");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Fix checkout" })).toHaveFocus());
+    await userEvent.keyboard("k");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Second" })).toHaveFocus());
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByTestId("address")).toHaveTextContent(`/tasks?task=${B}`));
+  });
+
+  test("E opens the five-state picker, and a number key sets the state", async () => {
+    const api = await keyed(
+      (c) => (isList(c) ? two() : undefined),
+      (c) => (isPatchOf(A)(c) ? json(200, task({ id: A, status: "in_progress", version: 2 })) : undefined),
+    );
+    await userEvent.keyboard("jj");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Fix checkout" })).toHaveFocus());
+    await userEvent.keyboard("e");
+    const menu = await screen.findByRole("menu", { name: "Set the state of Fix checkout" });
+    const items = within(menu).getAllByRole("menuitemradio");
+    expect(items.map((i) => i.getAttribute("aria-keyshortcuts"))).toEqual(["1", "2", "3", "4", "5"]);
+    expect(within(menu).getByRole("menuitemradio", { checked: true })).toHaveFocus();
+    await userEvent.keyboard("2");
+    await waitFor(() => expect(api.calls.filter(isPatchOf(A))).toHaveLength(1));
+    const patch = api.calls.find(isPatchOf(A))!;
+    expect(patch.body).toEqual({ status: "in_progress" });
+    expect(patch.headers.get("If-Match")).toBe('"1"');
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(await screen.findByText('"Fix checkout" is now In progress.')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "To do: change the state of Fix checkout" })).toHaveFocus();
+  });
+
+  test("B blocks with a reason: the reason goes on the task as a comment", async () => {
+    const api = await keyed(
+      (c) => (isList(c) ? two() : undefined),
+      (c) => (isPatchOf(A)(c) ? json(200, task({ id: A, status: "blocked", blocked_reason: "manual", version: 2 })) : undefined),
+      (c) => (c.method === "POST" && c.path === `/api/v1/tasks/${A}/comments` ? json(201, { id: "c1", task_id: A, author_id: "usr_bob", body: "x", mentions: [], created_at: "2026-11-20T10:00:00Z" }) : undefined),
+    );
+    await userEvent.keyboard("jj");
+    await waitFor(() => expect(screen.getByRole("link", { name: "Fix checkout" })).toHaveFocus());
+    await userEvent.keyboard("b");
+    const prompt = await screen.findByRole("dialog", { name: "Block Fix checkout" });
+    const box = within(prompt).getByLabelText("Why is it blocked?");
+    expect(box).toHaveFocus();
+    expect(within(prompt).getByRole("button", { name: "Block task" })).toBeDisabled();
+    await userEvent.keyboard("Waiting for the bank{Enter}");
+    await waitFor(() => expect(api.calls.some((c) => c.path.endsWith("/comments"))).toBe(true));
+    expect(api.calls.find(isPatchOf(A))!.body).toEqual({ status: "blocked" });
+    expect(api.calls.find((c) => c.path.endsWith("/comments"))!.body).toEqual({ body: "Blocked: Waiting for the bank" });
+    // Leaving blocked later offers the state the task had before.
+    expect(localStorage.getItem(`taskify.before-blocked.${A}`)).toBe("todo");
   });
 });

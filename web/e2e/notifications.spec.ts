@@ -38,12 +38,27 @@ test("acting on a notification whose first forward fails still sends the feedbac
 
   await signIn(page, t.member, "/notifications");
   await page.getByRole("button", { name: "Open" }).click();
-  await expect(page.getByRole("heading", { name: "Retry me" })).toBeVisible(); // the click did not wait on AgentPulse
+  // The task opens in the drawer; the click did not wait on AgentPulse.
+  await expect(page.getByRole("complementary", { name: "Task details" }).getByRole("heading", { name: "Retry me" })).toBeVisible();
 
   // One failed attempt and one that succeeded; then nothing more.
   await expect.poll(async () => (await feedbackCalls("ntf-e2e-2")).length).toBe(2);
   await page.waitForTimeout(1000);
   expect((await feedbackCalls("ntf-e2e-2")).length).toBe(2);
+});
+
+test("S snoozes the selected notification for two hours", async ({ page }) => {
+  const t = await newTenant();
+  const task = await createTask(t, "Snooze me");
+  await mock.seedFeed(t.tenant, t.memberId, [item("ntf-e2e-3", "Snooze change", task.id)]);
+
+  await signIn(page, t.member, "/notifications");
+  await expect(page.getByRole("heading", { name: "Snooze change" })).toBeVisible();
+  await page.keyboard.press("j");
+  await page.keyboard.press("s");
+  await expect(page.getByText(/Everything here is handled/)).toBeVisible();
+  await expect.poll(async () => (await feedbackCalls("ntf-e2e-3")).length).toBe(1);
+  expect((await feedbackCalls("ntf-e2e-3"))[0].body).toMatchObject({ signal: "snoozed" });
 });
 
 test("with AgentPulse unreachable the panel shows an error and the task screens still work", async ({ page }) => {
@@ -56,7 +71,8 @@ test("with AgentPulse unreachable the panel shows an error and the task screens 
 
   await page.getByRole("link", { name: "Tasks" }).click();
   await page.getByRole("link", { name: "Still works" }).click();
-  await expect(page.getByRole("heading", { name: "Still works" })).toBeVisible();
-  await page.getByLabel("Priority").selectOption("p2_high");
-  await expect(page.getByText(/version 2/)).toBeVisible();
+  const d = page.getByRole("complementary", { name: "Task details" });
+  await expect(d.getByRole("heading", { name: "Still works" })).toBeVisible();
+  await d.getByLabel("Priority").selectOption("p2_high");
+  await expect(d.getByText(/version 2/)).toBeVisible();
 });

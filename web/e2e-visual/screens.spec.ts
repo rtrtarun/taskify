@@ -16,8 +16,13 @@ async function shot(page: Page, name: string) {
 }
 
 async function go(page: Page, link: string) {
+  // On a phone the main navigation is behind the menu button.
+  const menu = page.getByRole("button", { name: "Open the menu" });
+  if (await menu.isVisible()) await menu.click();
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: link }).click();
 }
+
+const phone = () => test.info().project.name.includes("phone");
 
 test("main screens", async ({ page }) => {
   await page.goto("");
@@ -34,18 +39,48 @@ test("main screens", async ({ page }) => {
 
   await page.getByRole("button", { name: "List" }).click();
   await page.getByRole("link", { name: "Launch the new pricing page" }).click();
-  await expect(page.getByRole("heading", { name: "Launch the new pricing page" })).toBeVisible();
+  const drawer = page.getByRole("complementary", { name: "Task details" });
+  await expect(drawer.getByRole("heading", { name: "Launch the new pricing page" })).toBeVisible();
+  await expect(drawer.getByRole("list", { name: "Agent activity" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Blocked by/ }).first()).toBeAttached();
+  await shot(page, "drawer");
+
+  await drawer.getByRole("button", { name: "State", exact: true }).click();
+  await expect(page.getByRole("menu", { name: /Set the state of/ })).toBeVisible();
+  await shot(page, "state-picker");
+  await page.keyboard.press("Escape");
+
+  await drawer.getByRole("link", { name: "Open the full page" }).click();
+  await expect(page.getByRole("heading", { name: "Launch the new pricing page", level: 1 })).toBeVisible();
   await expect(page.getByRole("list", { name: "Agent activity" })).toBeVisible();
   await shot(page, "task-detail");
+
+  await page.getByRole("link", { name: "Dependency graph", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Dependency graph", level: 1 })).toBeVisible();
+  await expect(page.getByRole("img", { name: /Dependency graph of/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  await shot(page, "graph");
 
   await go(page, "Approvals");
   await expect(page.getByRole("article").first()).toBeVisible();
   await expect(page.getByRole("table").first()).toBeVisible();
   await shot(page, "approvals");
 
+  await page.keyboard.press("r");
+  await expect(page.getByLabel("Why do you reject it?")).toBeFocused();
+  await shot(page, "approvals-reject");
+  await page.keyboard.press("Escape");
+
   await go(page, "Brief");
   await expect(page.getByRole("heading", { name: "Top of your list" })).toBeVisible();
   await shot(page, "brief");
+
+  if (phone()) {
+    await page.getByRole("button", { name: "Open the menu" }).click();
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    await shot(page, "menu");
+    await page.keyboard.press("Escape");
+  }
 
   await go(page, "Notifications");
   await expect(page.getByRole("heading", { name: "Notifications" })).toBeVisible();
