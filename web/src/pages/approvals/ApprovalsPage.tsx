@@ -4,6 +4,7 @@ import type { AgentJob } from "../../api/agents";
 import { agentLabel, formatTime, proposalRows, reasoningOf, toolLabel } from "../../api/agentText";
 import { ApiError } from "../../api/client";
 import ErrorMessage, { describeError } from "../../components/ErrorMessage";
+import { Avatar, Icon } from "../../components/Icon";
 import { useAwaitingApprovals, useDecideJob, useTaskNow, type Decision } from "../../hooks/useAgents";
 
 /** What a person is told when a decision does not go through. The server's code decides; its text is not parsed. */
@@ -57,7 +58,7 @@ export default function ApprovalsPage({ pollMs }: { pollMs?: number }) {
   }
 
   return (
-    <main>
+    <main className="approvals-page">
       <h1>Approvals</h1>
       <p className="meta">Changes the agents propose wait here until you approve or reject them. Nothing is applied before then.</p>
 
@@ -89,16 +90,31 @@ function ProposalCard({ job, busy, onDecide }: { job: AgentJob; busy: boolean; o
   const title = task.data?.title ?? (job.task_id ? "a task" : "your workspace");
   const stale = task.data && job.base_task_version !== null && task.data.version > job.base_task_version;
   const proposals = job.proposed_actions ?? [];
+  const fresh = task.data && job.base_task_version !== null && !stale;
+  // A proposal that has waited more than an hour, the target, is drawn in amber.
+  const waitedLong = Date.now() - new Date(job.updated_at).getTime() > 60 * 60 * 1000;
 
   return (
     <article className="card proposal" aria-label={`Proposal from ${agentLabel(job.agent_type)}`}>
-      <h2>
-        {agentLabel(job.agent_type)} proposes changes to{" "}
-        {job.task_id ? <Link to={`/tasks/${job.task_id}`}>{task.data?.title ?? "this task"}</Link> : "something outside a task"}
-      </h2>
-      <p className="meta">
-        Asked <time dateTime={job.updated_at}>{formatTime(job.updated_at)}</time>
-        {job.base_task_version !== null && ` - based on version ${job.base_task_version}`}
+      <div className="proposal-head">
+        <Avatar id={`agent:${job.agent_type}`} />
+        <h2>
+          {agentLabel(job.agent_type)} proposes changes to{" "}
+          {job.task_id ? <Link to={`/tasks/${job.task_id}`}>{task.data?.title ?? "this task"}</Link> : "something outside a task"}
+        </h2>
+      </div>
+      <p className="meta pills">
+        <span className={waitedLong ? "chip held" : "chip"}>
+          <Icon name="clock" />
+          Asked <time dateTime={job.updated_at}>{formatTime(job.updated_at)}</time>
+        </span>
+        {job.base_task_version !== null && <span className="chip">Based on version {job.base_task_version}</span>}
+        {fresh && (
+          <span className="badge fresh">
+            <Icon name="check" />
+            Up to date: the task is still at version {job.base_task_version}
+          </span>
+        )}
       </p>
 
       {stale && (
@@ -116,7 +132,7 @@ function ProposalCard({ job, busy, onDecide }: { job: AgentJob; busy: boolean; o
           <section key={p.call_id ?? i} aria-label={toolLabel(p.tool)}>
             <h3>{toolLabel(p.tool)}</h3>
             {rows.length > 0 && (
-              <table className="sidebyside">
+              <table className="sidebyside diff">
                 <thead>
                   <tr>
                     <th scope="col">Field</th>
@@ -128,8 +144,12 @@ function ProposalCard({ job, busy, onDecide }: { job: AgentJob; busy: boolean; o
                   {rows.map((r) => (
                     <tr key={r.field}>
                       <th scope="row">{r.field}</th>
-                      <td>{r.current}</td>
-                      <td className="proposed">{r.proposed}</td>
+                      <td>
+                        <span className={r.current === "-" || r.current === "None" ? "none" : "chg del"}>{r.current}</span>
+                      </td>
+                      <td className="proposed">
+                        <span className="chg add">{r.proposed}</span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -141,13 +161,19 @@ function ProposalCard({ job, busy, onDecide }: { job: AgentJob; busy: boolean; o
       })}
       {proposals.length === 0 && <p>This proposal lists no changes.</p>}
 
-      <div className="actions" role="group" aria-label="Decide">
-        <button type="button" className="primary" onClick={() => onDecide(title, "approve")} disabled={busy}>
+      <div className="actions decide glass" role="group" aria-label="Decide">
+        <button type="button" className="primary approve" onClick={() => onDecide(title, "approve")} disabled={busy}>
+          <Icon name="check" />
           Approve
         </button>
         <button type="button" className="danger" onClick={() => onDecide(title, "reject")} disabled={busy}>
           Reject
         </button>
+        {!stale && proposals.length > 0 && (
+          <span className="effect">
+            Approving applies {proposals.length === 1 ? "this change" : `all ${proposals.length} changes`}. Rejecting changes nothing.
+          </span>
+        )}
       </div>
     </article>
   );

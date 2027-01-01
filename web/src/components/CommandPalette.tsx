@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Icon } from "./Icon";
 
 export interface Command {
   id: string;
@@ -34,7 +35,7 @@ export default function CommandPalette({ commands, onClose }: { commands: Comman
   return (
     <div className="palette-backdrop" onMouseDown={onClose}>
       <div
-        className="palette"
+        className="palette glass-strong"
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
@@ -53,20 +54,23 @@ export default function CommandPalette({ commands, onClose }: { commands: Comman
           }
         }}
       >
-        <input
-          ref={input}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setIndex(0);
-          }}
-          placeholder="Type a command"
-          aria-label="Command"
-          role="combobox"
-          aria-expanded="true"
-          aria-controls="palette-list"
-          aria-activedescendant={shown[active] ? `cmd-${shown[active].id}` : undefined}
-        />
+        <div className="palette-input">
+          <Icon name="search" />
+          <input
+            ref={input}
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIndex(0);
+            }}
+            placeholder="Type a command"
+            aria-label="Command"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="palette-list"
+            aria-activedescendant={shown[active] ? `cmd-${shown[active].id}` : undefined}
+          />
+        </div>
         <ul id="palette-list" role="listbox" aria-label="Commands">
           {shown.map((c, i) => (
             <li
@@ -83,6 +87,18 @@ export default function CommandPalette({ commands, onClose }: { commands: Comman
           ))}
           {shown.length === 0 && <li className="empty">No command matches.</li>}
         </ul>
+        <p className="palette-foot" aria-hidden="true">
+          <span>
+            <kbd>↑</kbd>
+            <kbd>↓</kbd> move
+          </span>
+          <span>
+            <kbd>Enter</kbd> run
+          </span>
+          <span>
+            <kbd>Esc</kbd> close
+          </span>
+        </p>
       </div>
     </div>
   );

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import type { AgentJobRuns, AgentRun } from "../../api/agents";
 import { agentLabel, changesOf, outcomeLabel, reasoningOf, resultText, toolLabel, type Change } from "../../api/agentText";
 import ErrorMessage from "../../components/ErrorMessage";
+import { Avatar } from "../../components/Icon";
 import { useAgentRuns } from "../../hooks/useAgents";
 
 /** One tool call of a turn: what it was, what it changes, and why. */
@@ -52,15 +53,21 @@ function Turn({ run }: { run: AgentRun }) {
           </div>
         );
       })}
+      <p className="run-facts">
+        turn {run.turn} · {run.model} · {run.prompt_tokens} / {run.completion_tokens} tokens · {latency(run.latency_ms)}
+      </p>
     </div>
   );
 }
+
+const latency = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 function JobEntry({ entry }: { entry: AgentJobRuns }) {
   const { job, runs } = entry;
   const turns = runs.filter((r) => r.tool_name !== null);
   return (
     <li>
+      <Avatar id={`agent:${job.agent_type}`} />
       <h3>
         {agentLabel(job.agent_type)} <span className="meta">({job.status.replace("_", " ")})</span>{" "}
         <time dateTime={job.created_at} className="meta">

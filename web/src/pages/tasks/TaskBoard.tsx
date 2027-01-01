@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { BOARD_STATUSES, STATUS_LABEL, type Task, type TaskStatus } from "../../api/tasks";
 import { PriorityBadge } from "../../components/Badge";
+import { Avatar, StatusIcon } from "../../components/Icon";
+import { shortId } from "../../components/format";
 
 interface Props {
   tasks: Task[];
@@ -40,6 +42,7 @@ export default function TaskBoard({ tasks, onMove }: Props) {
             }}
           >
             <h2 id={`col-${status}`}>
+              <StatusIcon status={status} />
               {STATUS_LABEL[status]} <span className="count">({column.length})</span>
             </h2>
             <ul>
@@ -47,7 +50,14 @@ export default function TaskBoard({ tasks, onMove }: Props) {
                 <li key={t.id} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", t.id)}>
                   <Link to={`/tasks/${t.id}`}>{t.title}</Link>
                   <div className="meta">
-                    <PriorityBadge priority={t.priority} /> <span>{t.assignee_id ?? "Unassigned"}</span>
+                    <span className="t-id" title={t.id}>
+                      {shortId(t.id)}
+                    </span>
+                    <PriorityBadge priority={t.priority} />{" "}
+                    <span className="person">
+                      <Avatar id={t.assignee_id} />
+                      {t.assignee_id ?? "Unassigned"}
+                    </span>
                   </div>
                   <select value={t.status} onChange={(e) => onMove(t, e.target.value as TaskStatus)} aria-label={`Move ${t.title} to`}>
                     {BOARD_STATUSES.map((s) => (

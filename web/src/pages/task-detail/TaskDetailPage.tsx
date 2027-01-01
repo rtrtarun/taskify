@@ -2,7 +2,10 @@ import { useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, type Schemas } from "../../api/client";
 import { PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Priority, type TaskDetail, type TaskStatus } from "../../api/tasks";
+import { PriorityBadge, StatusBadge } from "../../components/Badge";
 import ErrorMessage from "../../components/ErrorMessage";
+import { Avatar, Icon } from "../../components/Icon";
+import { shortDate } from "../../components/format";
 import AgentActivity from "./AgentActivity";
 import Subtasks from "./Subtasks";
 import {
@@ -131,10 +134,28 @@ function Loaded({ task }: { task: TaskDetail }) {
 
   return (
     <main className="detail">
-      <p>
-        <Link to="/tasks">Back to tasks</Link>
+      <p className="back">
+        <Link to="/tasks">
+          <Icon name="back" />
+          Back to tasks
+        </Link>
       </p>
       <h1>{task.title}</h1>
+      <p className="pills">
+        <StatusBadge status={task.status} />
+        <PriorityBadge priority={task.priority} />
+        {task.due_at && (
+          <span className="chip">
+            <Icon name="flag" />
+            Due <time dateTime={task.due_at}>{shortDate(task.due_at)}</time>
+          </span>
+        )}
+        {task.labels.map((l) => (
+          <span key={l} className="label-tag">
+            {l}
+          </span>
+        ))}
+      </p>
       <p className="meta">
         {STATUS_LABEL[task.status]} - version {task.version} - created by {task.creator_id} in {task.workspace_id}
         {task.blocked_reason ? ` - blocked: ${task.blocked_reason}` : ""}
@@ -257,6 +278,7 @@ function Loaded({ task }: { task: TaskDetail }) {
           <ul className="comments">
             {task.comments.map((c) => (
               <li key={c.id}>
+                <Avatar id={c.author_id} />
                 <strong>{c.author_id}</strong>{" "}
                 <time dateTime={c.created_at}>{new Date(c.created_at).toLocaleString()}</time>
                 <p className="body">{c.body}</p>

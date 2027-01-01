@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { fetchTaskList, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, type Priority, type Task, type TaskFilters, type TaskStatus } from "../../api/tasks";
 import ErrorMessage, { describeError } from "../../components/ErrorMessage";
+import { Icon } from "../../components/Icon";
 import { useAuth } from "../../auth/AuthProvider";
 import { useCreateTask, useMoveTask, useTaskList } from "../../hooks/useTaskList";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
@@ -88,8 +89,21 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
   }
 
   return (
-    <main>
-      <h1>Tasks</h1>
+    <main className="tasks-page">
+      <div className="page-head">
+        <h1>Tasks</h1>
+        {first && <span className="n">{tasks.length}</span>}
+        <div role="group" aria-label="View" className="seg">
+          <button type="button" aria-pressed={view === "list"} onClick={() => setParam("view", "")}>
+            <Icon name="list" />
+            List
+          </button>
+          <button type="button" aria-pressed={view === "board"} onClick={() => setParam("view", "board")}>
+            <Icon name="board" />
+            Board
+          </button>
+        </div>
+      </div>
 
       <form onSubmit={add} className="quick-add" aria-label="Add a task">
         <label>
@@ -111,6 +125,7 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
           )}
         </label>
         <button type="submit" disabled={create.isPending || title.trim() === "" || workspace.trim() === ""}>
+          <Icon name="plus" />
           {create.isPending ? "Adding..." : "Add task"}
         </button>
       </form>
@@ -143,14 +158,6 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
           <input type="checkbox" checked={params.get("mine") === "1"} onChange={(e) => setParam("mine", e.target.checked ? "1" : "")} />
           Assigned to me
         </label>
-        <div role="group" aria-label="View">
-          <button type="button" aria-pressed={view === "list"} onClick={() => setParam("view", "")}>
-            List
-          </button>
-          <button type="button" aria-pressed={view === "board"} onClick={() => setParam("view", "board")}>
-            Board
-          </button>
-        </div>
       </div>
 
       {move.isError && <ErrorMessage error={move.error} />}
@@ -177,9 +184,23 @@ export default function TasksPage({ pollMs }: { pollMs?: number }) {
           {moreError != null && <ErrorMessage error={moreError} />}
         </>
       )}
-      <button type="button" className="link" onClick={() => void qc.invalidateQueries({ queryKey: ["tasks"] })}>
-        Refresh
-      </button>
+      <div className="page-foot">
+        <button type="button" className="link" onClick={() => void qc.invalidateQueries({ queryKey: ["tasks"] })}>
+          Refresh
+        </button>
+        <p className="hints" aria-hidden="true">
+          <span>
+            <kbd>Ctrl</kbd>
+            <kbd>K</kbd> commands
+          </span>
+          <span>
+            <kbd>C</kbd> new task
+          </span>
+          <span>
+            <kbd>G</kbd> then <kbd>T</kbd> <kbd>A</kbd> <kbd>B</kbd> <kbd>N</kbd> go to a page
+          </span>
+        </p>
+      </div>
     </main>
   );
 }

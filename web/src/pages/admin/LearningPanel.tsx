@@ -61,7 +61,7 @@ export default function LearningPanel() {
           <p className="meta">Evidence: {s.signal_count} feedback signals.</p>
           <blockquote aria-label="Rationale">{s.rationale}</blockquote>
           <div className="actions" role="group" aria-label="Decide">
-            <button type="button" className="primary" disabled={busy === s.id} onClick={() => act(s, "approve")}>
+            <button type="button" className="primary approve" disabled={busy === s.id} onClick={() => act(s, "approve")}>
               Approve
             </button>
             <button type="button" className="danger" disabled={busy === s.id} onClick={() => act(s, "reject")}>

@@ -3,6 +3,7 @@ import type { AgentJob, Subtask } from "../../api/agents";
 import { STATUS_LABEL, type TaskStatus } from "../../api/tasks";
 import DependencyGraph, { type GraphEdge, type GraphNode } from "../../components/DependencyGraph";
 import ErrorMessage from "../../components/ErrorMessage";
+import { StatusIcon } from "../../components/Icon";
 import { useDecompose, useDecomposeJob, useSubtasks } from "../../hooks/useAgents";
 
 /** What the decomposer is doing, in words. */
@@ -71,8 +72,18 @@ export function SubtaskView({ subtasks }: { subtasks: Subtask[] }) {
   const nodes: GraphNode[] = subtasks.map((s) => ({ id: s.task.id, title: s.task.title, status: s.task.status }));
   const edges: GraphEdge[] = subtasks.flatMap((s) => s.depends_on.filter((d) => byId.has(d)).map((d) => ({ from: d, to: s.task.id })));
 
+  const done = subtasks.filter((s) => s.task.status === "completed").length;
+
   return (
     <>
+      <div className="progress">
+        <span className="bar" aria-hidden="true">
+          <span style={{ width: `${(done / subtasks.length) * 100}%` }} />
+        </span>
+        <span className="mono">
+          {done}/{subtasks.length} done
+        </span>
+      </div>
       {edges.length > 0 && (
         <div className="graph-wrap">
           <DependencyGraph nodes={nodes} edges={edges} />
@@ -84,6 +95,7 @@ export function SubtaskView({ subtasks }: { subtasks: Subtask[] }) {
           const outside = s.depends_on.length - inside.length;
           return (
             <li key={s.task.id}>
+              <StatusIcon status={s.task.status} />
               <Link to={`/tasks/${s.task.id}`}>{s.task.title}</Link> - {STATUS_LABEL[s.task.status as TaskStatus] ?? s.task.status}
               {inside.length > 0 && <> - waits for {inside.map((d) => byId.get(d)!.title).join(", ")}</>}
               {outside > 0 && <> - and {outside} other {outside === 1 ? "task" : "tasks"}</>}

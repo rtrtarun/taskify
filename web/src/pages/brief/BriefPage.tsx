@@ -4,6 +4,7 @@ import { agentLabel, formatTime, toolLabel } from "../../api/agentText";
 import { ApiError } from "../../api/client";
 import { PRIORITY_LABEL, STATUS_LABEL, type Priority, type TaskStatus } from "../../api/tasks";
 import ErrorMessage from "../../components/ErrorMessage";
+import { Avatar, StatusIcon } from "../../components/Icon";
 import { useBrief } from "../../hooks/useAgents";
 
 type BriefTask = MorningBrief["top_items"][number];
@@ -14,6 +15,7 @@ function TaskItems({ items, total, label }: { items: BriefTask[]; total: number;
       <ul aria-label={label}>
         {items.map((t) => (
           <li key={t.task_id}>
+            <StatusIcon status={t.status} />
             <Link to={`/tasks/${t.task_id}`}>{t.title}</Link> - {STATUS_LABEL[t.status as TaskStatus] ?? t.status},{" "}
             {PRIORITY_LABEL[t.priority as Priority] ?? t.priority}
             {t.due_at ? `, due ${formatTime(t.due_at)}` : ""}
@@ -32,7 +34,7 @@ export default function BriefPage() {
   const missing = brief.error instanceof ApiError && brief.error.status === 404;
 
   return (
-    <main>
+    <main className="brief">
       <h1>Morning brief</h1>
       {brief.isPending && <p role="status">Loading your brief...</p>}
       {missing && <p>You have no brief yet. A brief is written each morning when there is something to report.</p>}
@@ -66,6 +68,7 @@ function Brief({ brief }: { brief: MorningBrief }) {
             <ul aria-label="Pending approvals">
               {brief.pending_approvals.map((a) => (
                 <li key={a.job_id}>
+                  <Avatar id={`agent:${a.agent_type}`} />
                   {agentLabel(a.agent_type)} proposes {a.proposed_tools.map(toolLabel).join(", ")} on <Link to={`/tasks/${a.task_id}`}>{a.task_title}</Link>
                 </li>
               ))}

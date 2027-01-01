@@ -4,6 +4,7 @@ import { BUILT_API_VERSION, useNewerServerVersion } from "../api/version";
 import { useAuth } from "../auth/AuthProvider";
 import { useAwaitingApprovals } from "../hooks/useAgents";
 import CommandPalette, { useGlobalKeys, type Command } from "./CommandPalette";
+import { Avatar, BrandMark, Icon } from "./Icon";
 
 const RAIL_KEY = "taskify.rail";
 
@@ -44,13 +45,20 @@ export default function Layout() {
 
   return (
     <div className="shell" data-rail={collapsed ? "collapsed" : "open"}>
-      <aside className="rail">
+      <aside className="rail glass">
         <div className="rail-head">
           <strong className="brand">
+            <BrandMark />
             <span className="brand-name">Taskify</span>
           </strong>
-          <button type="button" className="ghost rail-toggle" onClick={toggleRail} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={collapsed}>
-            <span aria-hidden="true">{collapsed ? "»" : "«"}</span>
+          <button
+            type="button"
+            className="ghost icon-btn rail-toggle"
+            onClick={toggleRail}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-pressed={collapsed}
+          >
+            <Icon name="panel" />
           </button>
         </div>
         <p className="workspace" title={`Workspace ${identity?.tenantId ?? ""}`}>
@@ -58,12 +66,16 @@ export default function Layout() {
           <span className="label">{identity?.tenantId}</span>
         </p>
         <nav aria-label="Main">
-          <NavLink to="/tasks">
-            <span className="glyph" aria-hidden="true">{"☰"}</span>
+          <NavLink to="/tasks" title="Tasks (G T)">
+            <span className="glyph" aria-hidden="true">
+              <Icon name="tasks" />
+            </span>
             <span className="label">Tasks</span>
           </NavLink>
-          <NavLink to="/approvals">
-            <span className="glyph" aria-hidden="true">{"✓"}</span>
+          <NavLink to="/approvals" title="Approvals (G A)">
+            <span className="glyph" aria-hidden="true">
+              <Icon name="approvals" />
+            </span>
             <span className="label">Approvals</span>
             {waiting > 0 && (
               <span className="count" aria-hidden="true" title={`${waiting} waiting`}>
@@ -71,34 +83,56 @@ export default function Layout() {
               </span>
             )}
           </NavLink>
-          <NavLink to="/brief">
-            <span className="glyph" aria-hidden="true">{"◉"}</span>
+          <NavLink to="/brief" title="Brief (G B)">
+            <span className="glyph" aria-hidden="true">
+              <Icon name="brief" />
+            </span>
             <span className="label">Brief</span>
           </NavLink>
-          <NavLink to="/notifications">
-            <span className="glyph" aria-hidden="true">{"●"}</span>
+          <NavLink to="/notifications" title="Notifications (G N)">
+            <span className="glyph" aria-hidden="true">
+              <Icon name="bell" />
+            </span>
             <span className="label">Notifications</span>
           </NavLink>
           {isAdmin && (
-            <NavLink to="/admin">
-              <span className="glyph" aria-hidden="true">{"⚙"}</span>
+            <NavLink to="/admin" title="Admin">
+              <span className="glyph" aria-hidden="true">
+                <Icon name="admin" />
+              </span>
               <span className="label">Admin</span>
             </NavLink>
           )}
         </nav>
+        <div className="rail-foot">
+          <Avatar id={identity?.userId} />
+          <span className="who label" title={`${identity?.userId} (${identity?.tenantId}, ${identity?.role})`}>
+            {identity?.userId} ({identity?.tenantId}, {identity?.role})
+          </span>
+        </div>
       </aside>
 
       <div className="workspace-pane">
-        <header className="topbar">
-          <button type="button" className="palette-trigger" onClick={openPalette} aria-label="Search or run a command" aria-keyshortcuts="Control+K Meta+K">
-            <span>Search or run a command</span>
+        <header className="topbar glass">
+          <button
+            type="button"
+            className="palette-trigger"
+            onClick={openPalette}
+            aria-label="Search or run a command"
+            aria-keyshortcuts="Control+K Meta+K"
+          >
+            <Icon name="search" />
+            <span className="trigger-text">Search or run a command</span>
             <kbd>Ctrl K</kbd>
           </button>
-          <span className="who">
-            {identity?.userId} ({identity?.tenantId}, {identity?.role})
-          </span>
-          <button type="button" className="ghost" onClick={signOut}>
-            Sign out
+          <button type="button" className="primary new-task" onClick={() => navigate("/tasks?new=1")} aria-label="New task" aria-keyshortcuts="C">
+            <Icon name="plus" />
+            <span>New task</span>
+            <kbd aria-hidden="true">C</kbd>
+          </button>
+          <button type="button" className="ghost sign-out" onClick={signOut} aria-label="Sign out">
+            <Icon name="signout" />
+            <span>Sign out</span>
           </button>
         </header>
         {__DEMO__ && (
