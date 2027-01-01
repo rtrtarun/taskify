@@ -420,13 +420,14 @@ All documentation is in [ASD-STE100](https://www.asd-ste100.org/) Simplified Tec
 1. **Real AgentPulse check** (M0-07), when AgentPulse ships its `/v1/` API.
 2. **Select an identity provider** (owner action O2). Until then, `taskctl login` and the web sign-in accept a development token.
 
-Planned next (not scheduled): an inspector drawer, an approvals split-pane, keyboard task actions, an endpoint for a person to add a dependency, quiet hours and mutes, live updates over Server-Sent Events, public SDK wheels at v1.0, and SDKs for other languages. See [docs/milestones.md](docs/milestones.md).
+In review: M16 (the inspector drawer, the approvals split-pane, and keyboard task actions) and M17 (dependency links by hand, and live updates over Server-Sent Events).
+
+Planned next (not scheduled): quiet hours and mutes, public SDK wheels at v1.0, and SDKs for other languages. See [docs/milestones.md](docs/milestones.md).
 
 **Known issues**
 
 - **The AgentPulse contract is agreed, but it did not run against AgentPulse yet.** Taskify follows the `/v1/` API that AgentPulse builds in its milestone 40 ([docs/blockers.md](docs/blockers.md)). Until slices 40a to 40d ship, the client ran only against the mock AgentPulse in this repository. The mock enforces the agreed rules. Task M0-07 runs the client against the real AgentPulse.
 - **The agents did not run against a real model in CI.** `TestLLMSmoke` tests one model. Run it locally before you depend on a specific model.
-- There is no endpoint for a person to add a dependency. Agents and the service can add one. The API contract (M12) did not add an endpoint.
 - An approval from a notification has the permissions of a usual member, because AgentPulse does not send a role. Thus, an admin who is not the assignee or the creator must use the API.
 - No identity provider is selected (the owner deferred this decision). Development uses tokens from `cmd/devtoken`, signed locally.
 

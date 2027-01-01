@@ -585,6 +585,7 @@ The diagram does not show these tables: `workspace_rules`, which belongs to a wo
 | `workspaces` | `000001`; `agent_settings` added in `000004` | Primary key `(tenant_id, id)`, with `name`. `tasks (tenant_id, workspace_id)` has a foreign key to it (decision 19). Migration `000001` makes the table, not `000004`, so the foreign key exists from the first task. If we added it later, we would have to backfill each workspace ID already in use, and task creation would start to fail for unknown workspaces. The default of `agent_settings` is: agents off, approval required for all changes, and a maximum of 5 subtasks. The foreign key is `ON DELETE RESTRICT` (decision 24). Nobody can delete a workspace while a task refers to it. Thus, an accidental delete cannot bypass soft archive, outbox scrubbing, or agent job cleanup. On purpose, there is no workspace purge endpoint. To decommission a workspace, use an administrative script. The script verifies soft archives, drains the outbox, and cleans dependencies before it touches the workspace row. |
 | `agent_jobs` | `000004`, extended by `000005` | The base DDL is in [agentic.md](archive/agentic.md) section 4.A, with the changes in section 7 below. `000005` adds `retry_after`: before this time, the runtime does not claim a pending job (a failed run waits 30 s, 2 min, then 10 min; a version conflict waits 10 s). It also adds `conflict_count`: the first 5 conflicts do not use an attempt (D24). While a job runs, its `updated_at` is its lease (D23). A morning brief is a digest job with no task. It names its person in `input_context.user_id` (D40). A learning job also has no task (D55). |
 | `notification_acks` | migration `000010` (M14-06; `000001` to `000009` are in use) | `(tenant_id, user_id, notification_id)` primary key, `signal`, `acked_at`. The local read state for the in-app feed (section 9.6). The diagram above does not show it, because it refers to AgentPulse notification IDs, not to Taskify rows. |
+| (no table) | migration `000011` (M17) | Trigger functions `taskify_live_*` on `tasks`, `task_comments`, `task_dependencies`, and `agent_jobs`. They send `NOTIFY taskify_live` with IDs only, for the live update stream (section 9.6, D92). |
 | `workspace_rules` | `000003` | `(tenant_id, workspace_id, rule_key)` primary key, `agentpulse_rule_id`. Records which default AgentPulse rules a workspace has. Thus, you can repeat `bootstrap-rules`, and it makes no duplicates. |
 | `webhook_deliveries` | `000003` | The signature of each accepted AgentPulse callback, kept for one hour. Thus, a replayed callback changes nothing. |
 | `webhook_callbacks` | `000007` | `(tenant_id, callback_id)` primary key, `received_at`. The `callbackId` of each applied callback, kept for 7 days. Thus, a retry of one click, signed again, changes nothing (AP-06). |
@@ -660,7 +661,7 @@ All other transitions fail with `ErrInvalidStateTransition`, before a database w
 The system applies a dependency block in three conditions, and only to tasks in `todo`:
 
 1. The decomposer makes a child that depends on a sibling. The server inserts the child as `blocked`, with `status_before_blocked = 'todo'`.
-2. `LinkDependencies`, or a person, adds a dependency that is not resolved to a `todo` task.
+2. `LinkDependencies`, or a person, adds a dependency that is not resolved to a `todo` task. A person uses `POST /tasks/{id}/dependencies` (section 5.4). The link by a person uses the same service operation and the same quiet system block as the link by an agent.
 3. A person restores an archived blocker, and a dependent is still `todo`.
 
 The system never moves a task that is already `in_progress` back to `blocked`. The task keeps its status, and gets a system comment and a `task.dependency_added` or `task.dependency_reopened` notification. Thus, the assignee decides. This follows the same reason as the approved restore behaviour: the system must not override the status of work that a person started.
@@ -710,6 +711,7 @@ sequenceDiagram
 - The check and the status change run in the same transaction as the change to A, with the actor kind `system`. Thus, they never queue agent jobs.
 - The system never unblocks a task that a person blocked manually. For example, a person can block a task because of a vendor outage. If an unrelated subtask then finishes, the task stays blocked, and gets a comment that tells that the dependency is done.
 - A dependent that is `in_progress` (it started although it had the dependency) keeps its status, and gets `task.dependency_resolved`.
+- **Unlink (M17).** A person removes a link with `DELETE /tasks/{id}/dependencies/{depends_on}`. If the task has a dependency block and no open dependency stays, the system moves the task back to its earlier status with `task.unblocked`. A manual block stays. An unlink of a link that does not exist changes nothing (D94).
 - **Restore.** If a person restores A, its dependency rows are still there, so A counts as an open blocker again. Dependents that are still in `todo` get a dependency block. Dependents that are `in_progress` or `completed` keep their status. They get a system comment and a high-priority `task.dependency_reopened` notification, so that the assignee can decide if the blocker is important.
 
 **Outbox row.**
@@ -1103,6 +1105,9 @@ All routes are under `/api/v1`, except the operations routes. The old `/tasks` r
 | `POST /agent-jobs/{id}/dismiss` | Reject a Tier 2 proposal | none | R2 |
 | `GET /agent-jobs` | List the jobs that the caller can see, newest first. Filters: `status`, `task_id`, `agent_type`, `limit`, `cursor`. The list does not include the jobs that the caller cannot see. The approvals inbox uses it. | none | R3 (M12) |
 | `GET /tasks/{id}/subtasks` | The children of a task, with their dependency links | none | R3 (M12) |
+| `GET /tasks/{id}/dependencies` | The tasks that this task waits on, and the tasks that wait on it (D97) | none | R3 (M17) |
+| `POST /tasks/{id}/dependencies` | Make the task wait on `depends_on`. Requires `If-Match` or `version`. A cycle gets `409` `dependency_cycle`, a self-link gets `422`, a task in another tenant gets `404`. Edit access on the waiting task, read access on the other task (decision 43) | A quiet `task.blocked` for a `todo` task, or `task.dependency_added` (section 4.3) | R3 (M17) |
+| `DELETE /tasks/{id}/dependencies/{depends_on}` | Remove the link. Requires `If-Match` | `task.unblocked` when the last dependency block goes | R3 (M17) |
 | `POST /tasks/{id}/restore` | Restore an archived task to `todo` | none | R1 |
 | `POST /workspaces` | Create a workspace (admin). You can create tasks only in a workspace that exists. | Registers the default AgentPulse rules | R1 |
 | `GET /workspaces/{id}/settings`, `PATCH /workspaces/{id}/settings` | Read and change the workspace settings, including `agent_settings` (admin) | none | R1; agent fields from R2 |
@@ -1115,7 +1120,7 @@ All routes are under `/api/v1`, except the operations routes. The old `/tasks` r
 | `GET /me` | The current user, tenant, and role | none | R3 (M12) |
 | `GET /me/brief` | The newest morning brief of the caller. `404` when there is none | none | R2 (M10) |
 | `GET /me/contact`, `PUT /me/contact` | The contact of the caller for AgentPulse: `email`, `slack_user_id`, `phone` (section 5.5) | `contact.update` outbox row | R2 (AP-05) |
-| `GET /events` | Server-Sent Events stream | none | Later (live updates Phase 2) |
+| `GET /events` | Server-Sent Events stream for the tenant of the caller (section 9.6). The token goes in the `Authorization` header only. One stream for each session (D91) | none | R3 (M17) |
 | `GET /healthz`, `GET /readyz`, `GET /metrics` | Operations (not under `/api/v1`) | none | R1 |
 
 Reads and writes of one task return an `ETag`. The task list returns a weak `ETag`, calculated from a count and the latest `updated_at` (and, for a delta, the number of tasks archived since). It answers `304` to a matching `If-None-Match`. It accepts `updated_since`, which also lists the IDs archived since that time (M14-02). The agent job list and the outbox list use a hash of the body as the tag.
@@ -1744,6 +1749,8 @@ taskctl
 │   ├── unblock <id>
 │   ├── archive <id>
 │   ├── comment <id> <text>
+│   ├── link <id> <depends-on>     # M17: make a task wait on another task
+│   ├── unlink <id> <depends-on>   # M17: stop the wait
 │   └── decompose <id> [--wait]
 ├── job
 │   ├── list [--status awaiting_approval --task]
@@ -1781,7 +1788,7 @@ taskctl
 | --- | --- |
 | 0 | Success |
 | 1 | Unexpected error |
-| 2 | Usage error |
+| 2 | Usage error. This includes a dependency cycle (`409` `dependency_cycle`), because the person must change the input (D93) |
 | 3 | Authentication or permission failure |
 | 4 | Not found |
 | 5 | Version conflict |
@@ -1925,7 +1932,7 @@ sequenceDiagram
 | --- | --- |
 | Authentication | JWT, as decision 2 tells. Sign-in goes to the identity provider. The app keeps the token in memory, with an `HttpOnly` refresh cookie, not in local storage. The identity provider is not selected (O2, decision 38). Until the owner selects it, the app accepts a development token from `cmd/devtoken`. We build the redirect flow when O2 is resolved. |
 | Tenant and role | Read from the token. The app does not show admin pages to persons who are not admins, and the server still enforces access. |
-| Live updates | Phase 1: polling every 15 to 30 seconds, with conditional requests. Phase 2: Server-Sent Events. No WebSockets. The details are below. |
+| Live updates | Server-Sent Events (M17), with polling every 15 to 30 seconds as the fallback. No WebSockets. The details are below. |
 | Agent changes | Always labelled with the agent name and the reasoning from `agent_metadata`. A proposal shows the current and the proposed values next to each other. |
 | Untrusted text | The app always shows task and comment text as text, never as HTML. If we add Markdown, it goes through a sanitiser. The app treats text that agents write in the same way. |
 | Errors | Each API error code in section 5.4 has a specific message. A `409` starts the reload flow above. |
@@ -1978,13 +1985,15 @@ sequenceDiagram
 | Phase | Mechanism | Latency | When |
 | --- | --- | --- | --- |
 | 1 | Polling every 15 to 30 seconds with `ETag` and `If-None-Match`, and `GET /tasks?updated_since=<timestamp>` for deltas | 15 to 30 s | M14 |
-| 2 | Server-Sent Events on `GET /api/v1/events` | Less than one second | Later, when it becomes important to watch an agent work live |
+| 2 | Server-Sent Events on `GET /api/v1/events` | Less than one second | M17. The poll stays as the fallback |
 | not used | WebSockets | | One-way updates do not need two-way framing and reconnection logic |
 
 - Task detail: `GET /tasks/{id}` has an `ETag` made of the version, a dot, and a hash of the body (`"3.9f2c4a1b7d03"`). This is because a comment or a snoozed reminder changes the detail, but does not change the version. The detail page polls with `If-None-Match`, and keeps its data on `304`. `If-Match` still reads the version before the dot.
 - Phase 1: the `ETag` of a list comes from a cheap query (the row count and the latest `updated_at` for the filter). Thus, an unchanged list returns `304` without loading or serialising rows. It still costs one small query.
-- Phase 2: the server sends Postgres `LISTEN/NOTIFY` messages to the connected clients, filtered by tenant and user. Taskify has no Redis of its own, so Postgres is the default source.
-- Phase 2 authentication (decision 20): the frontend reads the stream with streaming `fetch` and the usual `Authorization: Bearer` header, for example through `@microsoft/fetch-event-source`. This library also handles reconnection and backoff. The app does not use the built-in `EventSource` of the browser, because it cannot send that header. A JWT is never in the URL.
+- Phase 2: the server sends Postgres `LISTEN/NOTIFY` messages to the connected clients, filtered by tenant and user. Taskify has no Redis of its own, so Postgres is the default source. Triggers from migration `000011` send the notices on the channel `taskify_live`, and one listener on each replica gives them to the open streams (D92).
+- Phase 2 stream (M17): the stream starts with `retry: 3000` and a `ready` event. Then it sends `task.changed` and `agent_job.changed` events, which carry IDs only, and a `: ping` comment every 15 s. A `closed` event gives the reason when the server ends the stream: `replaced` (a newer stream for the same session, D91), `expired` (after 30 min), `lagging` (the client reads too slowly), or `shutdown`. An event is only a signal to read again (client rule 6).
+- Phase 2 client (M17): the web reads the stream with `fetch` and a `ReadableStream`, with no new dependency. An event makes the matching TanStack Query keys stale. While the stream is healthy, the poll stops. When the stream stops or no heartbeat comes, the client polls again and connects again after 1 s to 30 s, with jitter. After `replaced` or `401`, it does not connect again.
+- Phase 2 authentication (decision 20): the frontend reads the stream with streaming `fetch` and the usual `Authorization: Bearer` header, (M17 uses its own small reader in `web/src/api/live.ts`, with reconnection and backoff, in place of a library). The app does not use the built-in `EventSource` of the browser, because it cannot send that header. A JWT is never in the URL.
 - If a third-party client needs native `EventSource`, the fallback is a ticket exchange. `POST /api/v1/auth/sse-ticket` with bearer auth returns a random single-use ticket, valid for 30 seconds. The client uses it as `/api/v1/events?ticket=...`. We do not build this until a person needs it. Postgres stores the tickets, not Redis, so Taskify gets no new infrastructure:
 
   ```sql
