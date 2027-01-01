@@ -54,12 +54,12 @@ func openStream(t *testing.T, url, auth string) *stream {
 	s := &stream{t: t, resp: resp, lines: make(chan string, 64), cancel: cancel}
 	go func() {
 		defer close(s.lines)
+		defer func() { _ = resp.Body.Close() }()
 		sc := bufio.NewScanner(resp.Body)
 		for sc.Scan() {
 			s.lines <- sc.Text()
 		}
 	}()
-	t.Cleanup(func() { _ = resp.Body.Close() })
 	return s
 }
 

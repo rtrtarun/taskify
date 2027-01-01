@@ -34,4 +34,4 @@ Tools, in [tools/](tools/):
 - [x] `DraftResolutionComment`, `ReassignTask`, `ShiftDueDate`, `ArchiveTask` (M9)
 - [x] `ProposeNotificationRule` (M11)
 
-These items are not R2 gaps, and other milestones plan them: `GET /notifications/in-app` and `POST /notifications/{id}/ack` (M14-06), and `GET /events` (later, live updates). Each item goes into the contract first, together with its task.
+These items are not R2 gaps, and other milestones plan them: `GET /notifications/in-app` and `POST /notifications/{id}/ack` (M14-06), and `GET /events` (M17, live updates). Each of them is now in the contract.. Each item went into the contract first, together with its task.

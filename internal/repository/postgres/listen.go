@@ -33,24 +33,21 @@ func NewListener(db *DB, channel string) *Listener {
 // functions must not block.
 func (l *Listener) Run(ctx context.Context, connected func(), handle func(payload []byte)) error {
 	backoff := 100 * time.Millisecond
-	for {
+	for ctx.Err() == nil {
 		err := l.listen(ctx, func() {
 			backoff = 100 * time.Millisecond
 			connected()
 		}, handle)
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err != nil && l.Logger != nil {
+		if err != nil && ctx.Err() == nil && l.Logger != nil {
 			l.Logger.WarnContext(ctx, "live updates: the database connection stopped; connecting again", "error", err, "retry_in", backoff)
 		}
 		select {
 		case <-ctx.Done():
-			return nil
 		case <-time.After(backoff):
+			backoff = min(backoff*2, l.MaxBackoff)
 		}
-		backoff = min(backoff*2, l.MaxBackoff)
 	}
+	return nil
 }
 
 func (l *Listener) listen(ctx context.Context, connected func(), handle func([]byte)) error {
