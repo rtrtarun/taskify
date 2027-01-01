@@ -6,7 +6,7 @@ on:
     paths: ["design/arena/**", ".github/workflows/arena-shots.yml"]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   shots:
@@ -24,7 +24,11 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Take screenshots
         run: cp design/arena/shots.mjs /tmp/shots/ && node /tmp/shots/shots.mjs design/arena shots
-      - uses: actions/upload-artifact@v4
-        with:
-          name: arena-shots
-          path: shots/
+      - name: Commit the screenshots to this branch
+        run: |
+          mkdir -p design/arena/shots && cp shots/*.png design/arena/shots/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add design/arena/shots
+          git commit -m "chore(design): arena screenshots" || exit 0
+          git push
