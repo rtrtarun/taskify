@@ -1,0 +1,11 @@
+DROP TRIGGER IF EXISTS agent_jobs_live_status ON agent_jobs;
+DROP TRIGGER IF EXISTS agent_jobs_live_insert ON agent_jobs;
+DROP FUNCTION IF EXISTS taskify_live_agent_job();
+DROP TRIGGER IF EXISTS task_dependencies_live ON task_dependencies;
+DROP FUNCTION IF EXISTS taskify_live_dependency();
+DROP TRIGGER IF EXISTS task_comments_live ON task_comments;
+DROP FUNCTION IF EXISTS taskify_live_comment();
+DROP FUNCTION IF EXISTS taskify_live_task_of(UUID);
+DROP TRIGGER IF EXISTS tasks_live_update ON tasks;
+DROP TRIGGER IF EXISTS tasks_live_insert_delete ON tasks;
+DROP FUNCTION IF EXISTS taskify_live_task();

@@ -53,7 +53,7 @@ class FeedbackSignal(Enum):
 class Error1(BaseModel):
     code: str = Field(
         ...,
-        description='One of `invalid_request`, `validation_failed`,\n`invalid_transition`, `unauthorized`, `forbidden`,\n`not_found`, `version_conflict`, `already_exists`,\n`version_required`, `rate_limited`, `agent_disabled`,\n`stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.\n`upstream_error`, `upstream_unavailable`, `internal_error`.\nA client treats a code it does not know by its status.\n',
+        description='One of `invalid_request`, `validation_failed`,\n`invalid_transition`, `unauthorized`, `forbidden`,\n`not_found`, `version_conflict`, `already_exists`,\n`version_required`, `rate_limited`, `agent_disabled`,\n`stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,\n`dependency_cycle`, `upstream_error`, `upstream_unavailable`, `internal_error`.\nA client treats a code it does not know by its status.\n',
     )
     message: str = Field(..., description='For people. Never parse it.')
     details: dict[str, Any] | None = Field(
@@ -424,6 +424,64 @@ class Subtask(BaseModel):
 
 class SubtaskList(BaseModel):
     subtasks: list[Subtask]
+
+
+class DependencyLink(BaseModel):
+    model_config = ConfigDict(
+        extra='forbid',
+    )
+    depends_on: UUID
+    version: int | None = Field(
+        None,
+        description='The expected version of the task, when `If-Match` is not sent.',
+        ge=1,
+    )
+
+
+class TaskDependencies(BaseModel):
+    task_id: UUID
+    depends_on: list[Task] = Field(
+        ..., description='The tasks that this task waits on.'
+    )
+    dependents: list[Task] = Field(..., description='The tasks that wait on this task.')
+
+
+class LiveReady(BaseModel):
+    session: str = Field(
+        ..., description='The session that the stream is for, as the server reads it.'
+    )
+    heartbeat_seconds: int = Field(..., ge=1)
+
+
+class LiveTaskChanged(BaseModel):
+    id: UUID
+    version: int = Field(
+        ..., description='The version of the task after the change.', ge=1
+    )
+    deleted: bool = Field(
+        ..., description='True when the task was permanently deleted.'
+    )
+
+
+class LiveAgentJobChanged(BaseModel):
+    id: UUID
+    task_id: UUID | None = Field(...)
+    agent_type: AgentType
+    status: AgentJobStatus
+
+
+class Reason(Enum):
+    replaced = 'replaced'
+    expired = 'expired'
+    lagging = 'lagging'
+    shutdown = 'shutdown'
+
+
+class LiveClosed(BaseModel):
+    reason: Reason = Field(
+        ...,
+        description='`replaced`: a newer stream of the same session. `expired`: the\nstream reached its maximum age. `lagging`: the client did not\nread fast enough. `shutdown`: the server stops.\n',
+    )
 
 
 class AgentRun(BaseModel):

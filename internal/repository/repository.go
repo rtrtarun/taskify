@@ -309,6 +309,9 @@ type DependencyRepository interface {
 	// Create inserts the link and reports whether it was new. An existing
 	// link is left alone and is not an error.
 	Create(ctx context.Context, d domain.Dependency) (bool, error)
+	// Delete removes the link from taskID to dependsOnID and reports whether
+	// it existed. A missing link is not an error.
+	Delete(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID) (bool, error)
 	// Reaches reports whether to can be reached from from by following
 	// dependencies (from depends on ... depends on to).
 	Reaches(ctx context.Context, tenantID string, from, to uuid.UUID) (bool, error)

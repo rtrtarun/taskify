@@ -500,6 +500,9 @@ func (e Event) body() string {
 		blocker := fmt.Sprintf("%q (#%s)", truncate(b.Title, 80), b.ID.String()[:8])
 		switch e.Type {
 		case EventTaskUnblocked:
+			if b.Unlinked {
+				return fmt.Sprintf("%s is ready: it no longer waits on %s, and no other dependency is open. %s", ref, blocker, prio)
+			}
 			return fmt.Sprintf("%s is ready: its last dependency, %s, is %s. %s", ref, blocker, b.Status, prio)
 		case EventTaskDependencyResolved:
 			if e.Task.Status == StatusBlocked {

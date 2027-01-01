@@ -19,6 +19,8 @@ const (
 	exitUnreachable  = 6
 	codeVersionClash = "version_conflict"
 	codeStaleVersion = "stale_version"
+	// codeDependencyCycle is a link the rules refuse, as a 422 is.
+	codeDependencyCycle = "dependency_cycle"
 )
 
 // exitError is an error that decides the process exit code. Anything else
@@ -55,7 +57,8 @@ func statusExit(status int, errCode string) int {
 		return exitNotFound
 	case status == http.StatusConflict && (errCode == codeVersionClash || errCode == codeStaleVersion):
 		return exitConflict
-	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity:
+	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge || status == http.StatusUnprocessableEntity,
+		status == http.StatusConflict && errCode == codeDependencyCycle:
 		return exitUsage
 	}
 	return exitUnexpected

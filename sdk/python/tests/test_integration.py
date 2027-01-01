@@ -108,6 +108,33 @@ def test_another_tenants_task_is_not_found(server: Server, tenant: Tenant) -> No
         other.tasks.get(str(task.id))
 
 
+def test_link_a_dependency_refuse_a_cycle_and_unlink(server: Server, tenant: Tenant) -> None:
+    with TaskifyClient(server.url, tenant.member) as c:
+        first = c.tasks.create(workspace_id=tenant.workspace, title="Pour the foundation")
+        second = c.tasks.create(workspace_id=tenant.workspace, title="Raise the walls")
+
+        second = c.tasks.link(second, str(first.id))
+        assert (second.status, second.blocked_reason) == (
+            models.TaskStatus.blocked,
+            models.BlockedReason.dependency,
+        )
+        deps = c.tasks.dependencies(str(second.id))
+        assert [str(t.id) for t in deps.depends_on] == [str(first.id)]
+        assert [str(t.id) for t in c.tasks.dependencies(str(first.id)).dependents] == [str(second.id)]
+
+        with pytest.raises(taskify.DependencyCycleError):
+            c.tasks.link(first, str(second.id))
+        with pytest.raises(taskify.ValidationError):
+            c.tasks.link(first, str(first.id))
+        stale = models.Task.model_validate({**second.model_dump(mode="json"), "version": 1})
+        with pytest.raises(taskify.VersionConflictError):
+            c.tasks.link(stale, str(first.id))
+
+        second = c.tasks.unlink(second, str(first.id))
+        assert (second.status, second.blocked_reason) == (models.TaskStatus.todo, None)
+        assert c.tasks.dependencies(str(second.id)).depends_on == []
+
+
 def test_decompose_and_wait(server: Server, tenant: Tenant) -> None:
     with TaskifyClient(server.url, tenant.member) as c:
         task = c.tasks.create(workspace_id=tenant.workspace, title="Launch the store")

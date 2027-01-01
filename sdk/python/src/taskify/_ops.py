@@ -134,6 +134,29 @@ def list_subtasks(task_id: str) -> Op[g.SubtaskList]:
     return Op("GET", f"/api/v1/tasks/{task_id}/subtasks", model(g.SubtaskList))
 
 
+def list_dependencies(task_id: str) -> Op[g.TaskDependencies]:
+    return Op("GET", f"/api/v1/tasks/{task_id}/dependencies", model(g.TaskDependencies))
+
+
+def link_dependency(task_id: str, version: int, depends_on: str) -> Op[g.Task]:
+    return Op(
+        "POST",
+        f"/api/v1/tasks/{task_id}/dependencies",
+        model(g.Task),
+        body={"depends_on": depends_on},
+        headers=if_match(version),
+    )
+
+
+def unlink_dependency(task_id: str, version: int, depends_on: str) -> Op[g.Task]:
+    return Op(
+        "DELETE",
+        f"/api/v1/tasks/{task_id}/dependencies/{depends_on}",
+        model(g.Task),
+        headers=if_match(version),
+    )
+
+
 def list_agent_runs(task_id: str) -> Op[g.AgentRunList]:
     return Op("GET", f"/api/v1/tasks/{task_id}/agent-runs", model(g.AgentRunList))
 

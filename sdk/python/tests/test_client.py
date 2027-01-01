@@ -230,3 +230,45 @@ def test_the_token_never_reaches_a_log_a_repr_or_an_exception(caplog: pytest.Log
         seen += [str(e), repr(e), repr(e.__dict__), str(e.__cause__), str(e.__context__)]
     assert TOKEN not in "\n".join(seen)
     assert TOKEN not in caplog.text
+
+
+def test_link_sends_the_dependency_with_the_tasks_version() -> None:
+    blocker = task_json()
+    rec = Recorder(ok(task_json(version=3, status="blocked", blocked_reason="dependency")))
+    c = rec.sync_client()
+    t = models.Task.model_validate(task_json(version=2))
+    linked = c.tasks.link(t, blocker["id"])
+    req = rec.requests[0]
+    assert (req.method, req.url.path) == ("POST", f"/api/v1/tasks/{t.id}/dependencies")
+    assert req.headers["If-Match"] == '"2"'
+    assert json.loads(req.content) == {"depends_on": blocker["id"]}
+    assert (linked.version, linked.blocked_reason) == (3, models.BlockedReason.dependency)
+
+
+def test_a_cycle_is_a_typed_error_and_never_retried() -> None:
+    rec = Recorder(ok(error_json("dependency_cycle", "would close a cycle"), 409))
+    c = rec.sync_client()
+    t = models.Task.model_validate(task_json())
+    with pytest.raises(taskify.DependencyCycleError):
+        c.tasks.link(t, task_json()["id"])
+    assert len(rec.requests) == 1
+
+
+def test_unlink_deletes_the_link_with_the_tasks_version() -> None:
+    rec = Recorder(ok(task_json(version=4)))
+    c = rec.sync_client()
+    t = models.Task.model_validate(task_json(version=3))
+    other = task_json()["id"]
+    c.tasks.unlink(t, other)
+    req = rec.requests[0]
+    assert (req.method, req.url.path) == ("DELETE", f"/api/v1/tasks/{t.id}/dependencies/{other}")
+    assert req.headers["If-Match"] == '"3"'
+
+
+def test_dependencies_reads_both_directions() -> None:
+    a, b = task_json(title="Upstream"), task_json(title="Downstream")
+    rec = Recorder(ok({"task_id": a["id"], "depends_on": [a], "dependents": [b]}))
+    deps = rec.sync_client().tasks.dependencies("t1")
+    assert rec.requests[0].url.path == "/api/v1/tasks/t1/dependencies"
+    assert [x.title for x in deps.depends_on] == ["Upstream"]
+    assert [x.title for x in deps.dependents] == ["Downstream"]

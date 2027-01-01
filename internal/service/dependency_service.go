@@ -24,6 +24,8 @@ var ErrDependencyCycle = fmt.Errorf("%w: linking these tasks would create a depe
 //     changes nothing but the link.
 //
 // Adding a link that already exists is a no-op and returns the task as it is.
+// Agents and the decomposer use it; a person's link goes through
+// LinkDependency, which also checks the task's version.
 //
 // Concurrency: dependency inserts are serialised per tenant by an advisory
 // lock, so two requests can never each pass the cycle check and together close
@@ -31,6 +33,19 @@ var ErrDependencyCycle = fmt.Errorf("%w: linking these tasks would create a depe
 // order in which completing a blocker locks its dependents, so the two paths
 // cannot deadlock each other.
 func (s *TaskService) AddDependency(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID) (*domain.Task, error) {
+	return s.addDependency(ctx, tenantID, taskID, dependsOnID, nil)
+}
+
+// LinkDependency is AddDependency for a person (milestones F4, decision 43):
+// the same rules and effects, after a check that the task is still at
+// expectedVersion. Every member of a tenant may edit and read each of its
+// tasks, so the tenant-scoped loads are the access check. A stale version is
+// a *VersionConflictError and changes nothing.
+func (s *TaskService) LinkDependency(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID, expectedVersion int) (*domain.Task, error) {
+	return s.addDependency(ctx, tenantID, taskID, dependsOnID, &expectedVersion)
+}
+
+func (s *TaskService) addDependency(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID, expected *int) (*domain.Task, error) {
 	if taskID == dependsOnID {
 		return nil, fmt.Errorf("%w: a task cannot depend on itself", domain.ErrValidation)
 	}
@@ -50,6 +65,9 @@ func (s *TaskService) AddDependency(ctx context.Context, tenantID string, taskID
 		}
 		if task, err = s.deps.Tasks.GetForUpdate(ctx, tenantID, taskID); err != nil {
 			return err
+		}
+		if expected != nil && *expected != task.Version {
+			return &VersionConflictError{Current: task.Version}
 		}
 		dep, err := domain.NewDependency(task, blocker, now)
 		if err != nil {
@@ -78,6 +96,109 @@ func (s *TaskService) AddDependency(ctx context.Context, tenantID string, taskID
 	}
 	s.signal(events)
 	return task, nil
+}
+
+// UnlinkDependency removes a person's or an agent's link from taskID to
+// dependsOnID, after a check that the task is still at expectedVersion.
+// When the task has a dependency block and no open dependency is left, the
+// block is lifted as for a resolved dependency, with task.unblocked naming
+// dependsOnID. A manual block stays. Removing a link that does not exist
+// changes nothing. dependsOnID must be a task of the tenant (404 otherwise).
+//
+// Concurrency: the same tenant lock and lock order as AddDependency, so an
+// unlink cannot interleave with a link or with the blocker's completion.
+func (s *TaskService) UnlinkDependency(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID, expectedVersion int) (*domain.Task, error) {
+	now := s.clock()
+	var (
+		task   *domain.Task
+		events []domain.Event
+	)
+	err := s.deps.Tx.WithTx(ctx, func(ctx context.Context) error {
+		if err := s.deps.Dependencies.LockTenant(ctx, tenantID); err != nil {
+			return err
+		}
+		blocker, err := s.deps.Tasks.GetForUpdate(ctx, tenantID, dependsOnID)
+		if err != nil {
+			return err
+		}
+		if task, err = s.deps.Tasks.GetForUpdate(ctx, tenantID, taskID); err != nil {
+			return err
+		}
+		if expectedVersion != task.Version {
+			return &VersionConflictError{Current: task.Version}
+		}
+		deleted, err := s.deps.Dependencies.Delete(ctx, tenantID, taskID, dependsOnID)
+		if err != nil || !deleted {
+			return err
+		}
+		if task.Status != domain.StatusBlocked || task.BlockedReason == nil || *task.BlockedReason != domain.BlockedDependency {
+			return nil
+		}
+		open, err := s.deps.Dependencies.HasOpenBlocker(ctx, tenantID, taskID)
+		if err != nil || open {
+			return err
+		}
+		before := task.Version
+		if events, err = task.LiftUnlinkedBlock(blocker, now); err != nil {
+			return err
+		}
+		if err := s.deps.Tasks.Update(ctx, task, before); err != nil {
+			return err
+		}
+		return s.emit(ctx, events, now)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.signal(events)
+	return task, nil
+}
+
+// TaskDependencies are the direct links of one task, in both directions.
+type TaskDependencies struct {
+	Task *domain.Task
+	// DependsOn are the tasks Task waits on; Dependents wait on Task. Both
+	// are in the order of the task IDs.
+	DependsOn, Dependents []*domain.Task
+}
+
+// Dependencies returns the direct links of a task of the tenant, open or
+// resolved, archived tasks included.
+func (s *TaskService) Dependencies(ctx context.Context, tenantID string, taskID uuid.UUID) (TaskDependencies, error) {
+	var out TaskDependencies
+	err := s.deps.Tx.WithTx(ctx, func(ctx context.Context) error {
+		task, err := s.deps.Tasks.Get(ctx, tenantID, taskID)
+		if err != nil {
+			return err
+		}
+		out.Task = task
+		up, err := s.deps.Dependencies.ListBlockers(ctx, tenantID, taskID)
+		if err != nil {
+			return err
+		}
+		down, err := s.deps.Dependencies.ListDependents(ctx, tenantID, taskID)
+		if err != nil {
+			return err
+		}
+		if out.DependsOn, err = s.loadTasks(ctx, tenantID, up); err != nil {
+			return err
+		}
+		out.Dependents, err = s.loadTasks(ctx, tenantID, down)
+		return err
+	})
+	return out, err
+}
+
+func (s *TaskService) loadTasks(ctx context.Context, tenantID string, ids []uuid.UUID) ([]*domain.Task, error) {
+	out := make([]*domain.Task, 0, len(ids))
+	for _, id := range ids {
+		t, err := s.deps.Tasks.Get(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 // applyOpenDependency handles a dependent whose blocker has just become an

@@ -791,6 +791,14 @@ func TestMigrationsRoundTrip(t *testing.T) {
 	if n := tables(); n != 0 {
 		t.Errorf("tables after down = %d, want 0", n)
 	}
+	// 000011 adds trigger functions, which are not tables.
+	var fns int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_proc WHERE proname LIKE 'taskify_live%'`).Scan(&fns); err != nil {
+		t.Fatal(err)
+	}
+	if fns != 0 {
+		t.Errorf("trigger functions after down = %d, want 0", fns)
+	}
 }
 
 // TestAgentSchemaOnR1Data applies the R1 migrations, writes R1 rows, then runs

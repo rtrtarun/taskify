@@ -66,6 +66,23 @@ class Tasks:
     async def subtasks(self, task_id: str) -> _list[g.Subtask]:
         return (await self._c.run(ops.list_subtasks(task_id))).subtasks
 
+    async def dependencies(self, task_id: str) -> g.TaskDependencies:
+        """The tasks a task waits on (`depends_on`) and the tasks that wait on it (`dependents`)."""
+        return await self._c.run(ops.list_dependencies(task_id))
+
+    async def link(self, task: Versioned, depends_on: str) -> g.Task:
+        """Makes `task` wait on `depends_on`, sending the task's `version` as `If-Match`.
+
+        A link that would close a cycle raises `DependencyCycleError`, a link
+        to the task itself `ValidationError`, and a stale version
+        `VersionConflictError`. Nothing is retried.
+        """
+        return await self._c.run(ops.link_dependency(str(task.id), task.version, depends_on))
+
+    async def unlink(self, task: Versioned, depends_on: str) -> g.Task:
+        """Stops `task` waiting on `depends_on`, sending the task's `version` as `If-Match`."""
+        return await self._c.run(ops.unlink_dependency(str(task.id), task.version, depends_on))
+
     async def agent_runs(self, task_id: str) -> _list[g.AgentJobRuns]:
         return (await self._c.run(ops.list_agent_runs(task_id))).agent_runs
 

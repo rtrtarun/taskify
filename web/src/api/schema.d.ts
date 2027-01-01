@@ -306,6 +306,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{id}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The task's ID. A malformed ID answers `404`, as for an unknown task. */
+                id: components["parameters"]["TaskID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * The tasks a task waits on, and the tasks that wait on it
+         * @description The direct links of the task, in both directions, open or resolved,
+         *     archived tasks included. A link comes from a person, from the
+         *     decomposer, or from the `LinkDependencies` tool; this list does not
+         *     tell them apart. Each list is in the order of the task IDs.
+         */
+        get: operations["listTaskDependencies"];
+        put?: never;
+        /**
+         * Make a task wait on another task
+         * @description Records that the task (`{id}`) cannot start until `depends_on` is
+         *     completed or archived. The caller needs edit access to the task and
+         *     read access to `depends_on` (decision 43): today every member of the
+         *     tenant has both. The expected version of the task comes from
+         *     `If-Match` or from `version` in the body; without either the answer
+         *     is `428`.
+         *
+         *     The effect on the task is the one an agent's link has
+         *     (contract/RULES.md R4.7): a `todo` task gets a quiet dependency block
+         *     (its version goes up), a task in progress keeps its status and gets
+         *     `task.dependency_added`, and any other task, or a link to a resolved
+         *     task, changes nothing but the link. A link that exists already
+         *     changes nothing. `depends_on` is never changed.
+         *
+         *     A link that would close a cycle answers `409 dependency_cycle`; a
+         *     link from a task to itself `422 validation_failed`; a `depends_on`
+         *     in another tenant, unknown, or malformed `404`.
+         */
+        post: operations["linkTaskDependency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/dependencies/{depends_on}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The task's ID. A malformed ID answers `404`, as for an unknown task. */
+                id: components["parameters"]["TaskID"];
+                /** @description The ID of the task that `{id}` waits on. A malformed ID answers `404`. */
+                depends_on: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Stop a task waiting on another task
+         * @description Removes the link and returns the task. The expected version of the
+         *     task comes from `If-Match`; without it the answer is `428`. When the
+         *     task has a dependency block and no open dependency is left, the
+         *     block is lifted as for a resolved dependency: the task returns to
+         *     its earlier status with `task.unblocked`. A manual block stays.
+         *     Removing a link that does not exist changes nothing. A `depends_on`
+         *     in another tenant, unknown, or malformed is `404`.
+         */
+        delete: operations["unlinkTaskDependency"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{id}/agent-runs": {
         parameters: {
             query?: never;
@@ -491,6 +568,51 @@ export interface paths {
          *     outbox.
          */
         put: operations["putMyContact"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live updates as Server-Sent Events
+         * @description A stream of short change notices for the caller's tenant (decisions
+         *     14 and 20). A notice names what changed; the client reads the
+         *     changed data from the REST endpoints. Authenticate with the
+         *     `Authorization` header, through a streaming `fetch`; never put a
+         *     token in the URL. The browser's `EventSource` cannot send the header.
+         *
+         *     The events, each with a JSON `data` line:
+         *
+         *     - `ready` (`LiveReady`): the first event. The stream is healthy.
+         *     - `task.changed` (`LiveTaskChanged`): a task, its comments, or its
+         *       dependency links changed, or the task was deleted.
+         *     - `agent_job.changed` (`LiveAgentJobChanged`): an agent job was
+         *       queued or changed status. Only the callers who can see the job get
+         *       it (contract/RULES.md R7.7).
+         *     - `closed` (`LiveClosed`): the last event before the server ends
+         *       the stream.
+         *
+         *     The server sends a comment line (`: ping`) every `heartbeat_seconds`,
+         *     so that proxies keep the connection open. It holds at most one
+         *     stream for each session: a new stream for the same session closes
+         *     the older one with `closed` and the reason `replaced`. The session
+         *     is `session` when the request gives it, and otherwise the
+         *     credential. The server ends a stream after 30 minutes, with the
+         *     reason `expired`, so that the client connects again with a current
+         *     token. A client that misses notices (it was not connected, or it got
+         *     `closed`) reads its data again.
+         */
+        get: operations["streamEvents"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -815,8 +937,8 @@ export interface components {
                  *     `invalid_transition`, `unauthorized`, `forbidden`,
                  *     `not_found`, `version_conflict`, `already_exists`,
                  *     `version_required`, `rate_limited`, `agent_disabled`,
-                 *     `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.
-                 *     `upstream_error`, `upstream_unavailable`, `internal_error`.
+                 *     `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,
+                 *     `dependency_cycle`, `upstream_error`, `upstream_unavailable`, `internal_error`.
                  *     A client treats a code it does not know by its status.
                  */
                 code: string;
@@ -1176,6 +1298,50 @@ export interface components {
         SubtaskList: {
             subtasks: components["schemas"]["Subtask"][];
         };
+        DependencyLink: {
+            depends_on: components["schemas"]["Uuid"];
+            /** @description The expected version of the task, when `If-Match` is not sent. */
+            version?: number;
+        };
+        TaskDependencies: {
+            task_id: components["schemas"]["Uuid"];
+            /** @description The tasks that this task waits on. */
+            depends_on: components["schemas"]["Task"][];
+            /** @description The tasks that wait on this task. */
+            dependents: components["schemas"]["Task"][];
+        };
+        /** @description The `data` of the `ready` event. */
+        LiveReady: {
+            /** @description The session that the stream is for, as the server reads it. */
+            session: string;
+            heartbeat_seconds: number;
+        };
+        /** @description The `data` of the `task.changed` event. */
+        LiveTaskChanged: {
+            id: components["schemas"]["Uuid"];
+            /** @description The version of the task after the change. */
+            version: number;
+            /** @description True when the task was permanently deleted. */
+            deleted: boolean;
+        };
+        /** @description The `data` of the `agent_job.changed` event. */
+        LiveAgentJobChanged: {
+            id: components["schemas"]["Uuid"];
+            /** Format: uuid */
+            task_id: string | null;
+            agent_type: components["schemas"]["AgentType"];
+            status: components["schemas"]["AgentJobStatus"];
+        };
+        /** @description The `data` of the `closed` event. */
+        LiveClosed: {
+            /**
+             * @description `replaced`: a newer stream of the same session. `expired`: the
+             *     stream reached its maximum age. `lagging`: the client did not
+             *     read fast enough. `shutdown`: the server stops.
+             * @enum {string}
+             */
+            reason: "replaced" | "expired" | "lagging" | "shutdown";
+        };
         AgentJobList: {
             agent_jobs: components["schemas"]["AgentJob"][];
             next_cursor: string | null;
@@ -1363,7 +1529,8 @@ export interface components {
         /**
          * @description Conflicts with the current state. Codes: `version_conflict` (with
          *     `details.current_version`), `already_exists`, `agent_disabled`,
-         *     `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.
+         *     `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,
+         *     `dependency_cycle`.
          */
         Conflict: {
             headers: {
@@ -1969,6 +2136,91 @@ export interface operations {
             500: components["responses"]["InternalError"];
         };
     };
+    listTaskDependencies: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The task's ID. A malformed ID answers `404`, as for an unknown task. */
+                id: components["parameters"]["TaskID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The links of the task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDependencies"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    linkTaskDependency: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The task's expected version, as `"3"`, `W/"3"`, or `3`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The task's ID. A malformed ID answers `404`, as for an unknown task. */
+                id: components["parameters"]["TaskID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyLink"];
+            };
+        };
+        responses: {
+            200: components["responses"]["TaskUpdated"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            422: components["responses"]["Unprocessable"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    unlinkTaskDependency: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The task's expected version, as `"3"`, `W/"3"`, or `3`. */
+                "If-Match"?: components["parameters"]["IfMatch"];
+            };
+            path: {
+                /** @description The task's ID. A malformed ID answers `404`, as for an unknown task. */
+                id: components["parameters"]["TaskID"];
+                /** @description The ID of the task that `{id}` waits on. A malformed ID answers `404`. */
+                depends_on: components["schemas"]["Uuid"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["TaskUpdated"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            428: components["responses"]["PreconditionRequired"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
     listAgentRuns: {
         parameters: {
             query?: never;
@@ -2185,6 +2437,36 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             413: components["responses"]["PayloadTooLarge"];
             422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: {
+                /**
+                 * @description An ID that the client selects for its session, such as one for
+                 *     each browser tab. It is not a credential.
+                 */
+                session?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream, until the server or the client ends it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
         };
