@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { fetchJobs, fetchSubtasks } from "../api/agents";
 import type { Task } from "../api/tasks";
+import { pollInterval } from "./useLiveUpdates";
 
 /** A task as the dependency views show it. */
 export interface DepTask {
@@ -59,7 +60,7 @@ export function useDependencyIndex() {
     queryKey: ["tasks", "dependency-index"],
     queryFn: fetchDependencyIndex,
     staleTime: 30_000,
-    refetchInterval: 60_000,
+    refetchInterval: pollInterval(60_000),
     retry: false,
   });
 }

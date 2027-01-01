@@ -2533,6 +2533,52 @@ main > section .card {
   color: var(--text-2);
   font-size: var(--fs-sm);
 }
+.dep-route li .unlink {
+  flex: none;
+}
+.dep-route .add-dep {
+  margin: var(--sp-1) 0 0 var(--sp-3);
+}
+/* The typeahead that links a dependency. */
+.link-dep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-2) 0 0 var(--sp-3);
+}
+.link-dep label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.dep-route .link-dep ul {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+}
+.link-dep li[role="option"] {
+  padding: 0 var(--sp-2);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.link-dep li[aria-selected="true"] {
+  background: var(--surface-3);
+}
+.link-dep li.empty {
+  padding: 0 var(--sp-2);
+  color: var(--text-2);
+}
+.link-dep-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.link-dep > button {
+  align-self: flex-start;
+}
 .dep-focus {
   stroke-width: 2.5;
 }

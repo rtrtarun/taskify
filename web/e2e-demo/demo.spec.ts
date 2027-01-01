@@ -118,3 +118,27 @@ test("the demo fits a phone", async ({ page }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test("link a dependency by hand, see a loop refused, and unlink it", async ({ page }) => {
+  await enter(page, "member");
+  await page.getByRole("link", { name: "Payment webhook retries are flooding the logs" }).click();
+  const d = page.getByRole("complementary", { name: "Task details" });
+  await d.getByRole("button", { name: "+ Link dependency" }).click();
+  await d.getByRole("combobox", { name: "Task to wait on" }).fill("planning");
+  await d.getByRole("option", { name: /Write the Q1 planning doc/ }).click();
+  const up = d.getByRole("list", { name: "Waits on" });
+  await expect(up.getByRole("link", { name: "Write the Q1 planning doc" })).toBeVisible();
+
+  // The other way round would make a loop: the demo refuses it, as the server does.
+  await up.getByRole("link", { name: "Write the Q1 planning doc" }).click();
+  await expect(d.getByRole("heading", { name: "Write the Q1 planning doc" })).toBeVisible();
+  await d.getByRole("button", { name: "+ Link dependency" }).click();
+  await d.getByRole("combobox", { name: "Task to wait on" }).fill("webhook");
+  await d.getByRole("option", { name: /Payment webhook retries/ }).click();
+  await expect(d.getByRole("alert")).toContainText("would make a loop");
+
+  await page.goBack();
+  await expect(d.getByRole("heading", { name: "Payment webhook retries are flooding the logs" })).toBeVisible();
+  await d.getByRole("button", { name: "Unlink: stop waiting on Write the Q1 planning doc" }).click();
+  await expect(d.getByRole("list", { name: "Waits on" })).toHaveCount(0);
+});

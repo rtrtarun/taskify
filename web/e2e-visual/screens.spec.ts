@@ -45,6 +45,13 @@ test("main screens", async ({ page }) => {
   await expect(page.getByRole("link", { name: /Blocked by/ }).first()).toBeAttached();
   await shot(page, "drawer");
 
+  // Milestone F4: the typeahead that links a dependency by hand.
+  await drawer.getByRole("button", { name: "+ Link dependency" }).click();
+  await drawer.getByRole("combobox", { name: "Task to wait on" }).fill("the");
+  await expect(drawer.getByRole("option").first()).toBeVisible();
+  await shot(page, "drawer-link-dependency");
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+
   await drawer.getByRole("button", { name: "State", exact: true }).click();
   await expect(page.getByRole("menu", { name: /Set the state of/ })).toBeVisible();
   await shot(page, "state-picker");

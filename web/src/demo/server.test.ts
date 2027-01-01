@@ -169,4 +169,36 @@ describe("demo server", () => {
     const r = await c("GET", "/api/v1/tasks/00000000-0000-4000-8000-00000000ffff");
     expect(r.body.error.code).toBe("not_found");
   });
+
+  it("links and unlinks dependencies with the server's rules", async () => {
+    const a = (await c("POST", "/api/v1/tasks", { body: { workspace_id: "ws_demo", title: "Book the venue" } })).body;
+    const b = (await c("POST", "/api/v1/tasks", { body: { workspace_id: "ws_demo", title: "Get the budget" } })).body;
+    const deps = (id: string) => `/api/v1/tasks/${id}/dependencies`;
+
+    const linked = await c("POST", deps(a.id), { headers: { "If-Match": '"1"' }, body: { depends_on: b.id } });
+    expect(linked.status).toBe(200);
+    expect(linked.body).toMatchObject({ status: "blocked", blocked_reason: "dependency", version: 2 });
+    expect(linked.headers.get("ETag")).toBe('"2"');
+    expect((await c("GET", deps(a.id))).body.depends_on.map((t: any) => t.id)).toEqual([b.id]);
+    expect((await c("GET", deps(b.id))).body.dependents.map((t: any) => t.id)).toEqual([a.id]);
+
+    expect((await c("POST", deps(b.id), { body: { depends_on: a.id, version: 1 } })).body.error.code).toBe("dependency_cycle");
+    expect((await c("POST", deps(a.id), { body: { depends_on: a.id, version: 2 } })).status).toBe(422);
+    expect((await c("POST", deps(a.id), { body: { version: 2 } })).status).toBe(422);
+    expect((await c("POST", deps(a.id), { body: { depends_on: b.id } })).status).toBe(428);
+    expect((await c("POST", deps(a.id), { body: { depends_on: b.id, version: 1 } })).body.error.code).toBe("version_conflict");
+    expect((await c("POST", deps(a.id), { body: { depends_on: "nope", version: 2 } })).status).toBe(404);
+    const again = await c("POST", deps(a.id), { body: { depends_on: b.id, version: 2 } });
+    expect(again.body.version).toBe(2);
+
+    expect((await c("DELETE", `${deps(a.id)}/${b.id}`)).status).toBe(428);
+    const unlinked = await c("DELETE", `${deps(a.id)}/${b.id}`, { headers: { "If-Match": '"2"' } });
+    expect(unlinked.body).toMatchObject({ status: "todo", blocked_reason: null, version: 3 });
+    expect((await c("GET", deps(a.id))).body.depends_on).toEqual([]);
+
+    // Completing the upstream task frees the dependent.
+    await c("POST", deps(a.id), { body: { depends_on: b.id, version: 3 } });
+    await c("POST", `/api/v1/tasks/${b.id}/complete`, { headers: { "If-Match": '"1"' } });
+    expect((await c("GET", `/api/v1/tasks/${a.id}`)).body).toMatchObject({ status: "todo", version: 5 });
+  });
 });

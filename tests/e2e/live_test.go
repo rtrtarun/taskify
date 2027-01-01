@@ -64,30 +64,34 @@ func (h *harness) openLive(user, session string) *liveStream {
 		h.t.Fatal(err)
 	}
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "text/event-stream" {
+		_ = resp.Body.Close()
 		h.t.Fatalf("events: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	s := &liveStream{events: make(chan liveEvent, 256), closed: make(chan struct{})}
-	go func() {
-		defer close(s.closed)
-		defer func() { _ = resp.Body.Close() }()
-		sc := bufio.NewScanner(resp.Body)
-		var name string
-		for sc.Scan() {
-			line := sc.Text()
-			switch {
-			case strings.HasPrefix(line, "event: "):
-				name = strings.TrimPrefix(line, "event: ")
-			case strings.HasPrefix(line, "data: "):
-				ev := liveEvent{name: name, at: time.Now()}
-				_ = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev.data)
-				s.events <- ev
-			}
-		}
-	}()
+	go s.read(resp)
 	if ev := s.wait(h.t, "ready", nil, 5*time.Second); ev.data["session"] != session {
 		h.t.Fatalf("ready = %v", ev.data)
 	}
 	return s
+}
+
+// read parses the stream until it ends, then closes the body.
+func (s *liveStream) read(resp *http.Response) {
+	defer close(s.closed)
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	var name string
+	for sc.Scan() {
+		line := sc.Text()
+		switch {
+		case strings.HasPrefix(line, "event: "):
+			name = strings.TrimPrefix(line, "event: ")
+		case strings.HasPrefix(line, "data: "):
+			ev := liveEvent{name: name, at: time.Now()}
+			_ = json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev.data)
+			s.events <- ev
+		}
+	}
 }
 
 // wait returns the first event named name for which match is true, skipping

@@ -52,15 +52,18 @@ func openStream(t *testing.T, url, auth string) *stream {
 		t.Fatal(err)
 	}
 	s := &stream{t: t, resp: resp, lines: make(chan string, 64), cancel: cancel}
-	go func() {
-		defer close(s.lines)
-		defer func() { _ = resp.Body.Close() }()
-		sc := bufio.NewScanner(resp.Body)
-		for sc.Scan() {
-			s.lines <- sc.Text()
-		}
-	}()
+	go readLines(resp, s.lines)
 	return s
+}
+
+// readLines sends each line of the body, then closes the body and lines.
+func readLines(resp *http.Response, lines chan<- string) {
+	defer close(lines)
+	defer func() { _ = resp.Body.Close() }()
+	sc := bufio.NewScanner(resp.Body)
+	for sc.Scan() {
+		lines <- sc.Text()
+	}
 }
 
 // next returns the next event or comment line group, or fails after wait.

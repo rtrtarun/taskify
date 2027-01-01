@@ -107,3 +107,56 @@ export async function restoreTask(id: string, version: number): Promise<Task> {
 export async function addComment(id: string, body: string): Promise<Comment> {
   return unwrap(await api.POST("/api/v1/tasks/{id}/comments", { params: { path: { id } }, body: { body } }));
 }
+
+export type TaskDependencies = Schemas["TaskDependencies"];
+
+/** fetchDependencies reads the direct links of a task, in the two directions. */
+export async function fetchDependencies(id: string): Promise<TaskDependencies> {
+  return unwrap(await api.GET("/api/v1/tasks/{id}/dependencies", { params: { path: { id } } }));
+}
+
+/**
+ * linkDependency makes task `id` wait on `dependsOn`, with the version the
+ * user saw. The server refuses a cycle (409 dependency_cycle) and a link to
+ * the task itself (422).
+ */
+export async function linkDependency(id: string, version: number, dependsOn: string): Promise<Task> {
+  return unwrap(
+    await api.POST("/api/v1/tasks/{id}/dependencies", {
+      params: { path: { id }, header: ifMatch(version) },
+      body: { depends_on: dependsOn },
+    }),
+  );
+}
+
+/** unlinkDependency removes the link from task `id` to `dependsOn`. */
+export async function unlinkDependency(id: string, version: number, dependsOn: string): Promise<Task> {
+  const result = await api.DELETE("/api/v1/tasks/{id}/dependencies/{depends_on}", {
+    params: { path: { id, depends_on: dependsOn }, header: ifMatch(version) },
+  });
+  return unwrap(result as { data?: Task; error?: unknown; response: Response });
+}
+
+const HEX_PREFIX = /^[0-9a-f-]{4,36}$/i;
+
+/**
+ * searchTasks finds tasks of the workspace for a typeahead. The API has no
+ * text search: the function reads the newest open tasks and keeps those whose
+ * title holds the query. A query that looks like the start of an ID also asks
+ * the server for the tasks with that ID prefix.
+ */
+export async function searchTasks(query: string, limit = 8): Promise<Task[]> {
+  const q = query.trim().toLowerCase();
+  if (q === "") return [];
+  const reads = [api.GET("/api/v1/tasks", { params: { query: { limit: 200 } } })];
+  if (HEX_PREFIX.test(q)) reads.push(api.GET("/api/v1/tasks", { params: { query: { id_prefix: q, limit: 20 } } }));
+  const lists = await Promise.all(reads.map(async (r) => unwrap(await r).tasks));
+  const seen = new Set<string>();
+  const out: Task[] = [];
+  for (const t of lists.flat()) {
+    if (seen.has(t.id) || !(t.title.toLowerCase().includes(q) || t.id.startsWith(q))) continue;
+    seen.add(t.id);
+    out.push(t);
+  }
+  return out.slice(0, limit);
+}
