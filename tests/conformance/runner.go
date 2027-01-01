@@ -341,7 +341,7 @@ func (x *run) prepareMocks(m *MockSetup) error {
 		return nil
 	}
 	for _, f := range m.AgentPulseFail {
-		x.ap.FailNext(f.Method, f.Path, f.Status, f.Count)
+		x.ap.FailNextRetryAfter(f.Method, f.Path, f.Status, f.Count, f.RetryAfter)
 	}
 	for _, raw := range m.LLM {
 		doc, err := x.vars.expandJSON(raw)

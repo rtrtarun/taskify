@@ -81,6 +81,11 @@ func (c *RelayConfig) defaults() {
 	}
 }
 
+// MaxRetryAfter is the longest wait that a Retry-After header can cause.
+// The relay waits the larger of its backoff and Retry-After, and Retry-After
+// alone never makes it wait longer than this.
+const MaxRetryAfter = 60 * time.Second
+
 // FullJitter is the default backoff: random(0, min(60s, 500ms * 2^attempts)).
 func FullJitter(attempts int) time.Duration { return FullJitterUpTo(60 * time.Second)(attempts) }
 
@@ -99,6 +104,16 @@ func FullJitterUpTo(ceiling time.Duration) func(attempts int) time.Duration {
 		}
 		return rand.N(limit + 1)
 	}
+}
+
+// retryDelay is the larger of the backoff and the Retry-After of a 429 or
+// 503 answer. Retry-After is capped at MaxRetryAfter; the backoff is not.
+func retryDelay(backoff time.Duration, sendErr error) time.Duration {
+	var se *agentpulse.StatusError
+	if errors.As(sendErr, &se) && se.RetryAfter > 0 {
+		return max(backoff, min(se.RetryAfter, MaxRetryAfter))
+	}
+	return backoff
 }
 
 // Relay delivers outbox rows to AgentPulse.
@@ -231,7 +246,7 @@ func (r *Relay) dispatch(ctx context.Context, e domain.OutboxEntry) {
 		} else {
 			outcome = observability.OutcomeRetry
 			log.Warn("outbox relay: send failed, will retry", "attempts", attempts, "error", sendErr)
-			err = r.repo.MarkRetry(ctx, e.ID, *e.ClaimedAt, attempts, now.Add(r.cfg.Backoff(attempts)), sendErr.Error())
+			err = r.repo.MarkRetry(ctx, e.ID, *e.ClaimedAt, attempts, now.Add(retryDelay(r.cfg.Backoff(attempts), sendErr)), sendErr.Error())
 		}
 	}
 	r.cfg.Metrics.ObserveDispatch(e.EventType, outcome, elapsed)

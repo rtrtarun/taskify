@@ -85,7 +85,7 @@ R5.6, idempotency keys. AgentPulse keeps one notification for each key and tenan
 
 | Rule | Detail | Fixtures |
 | --- | --- | --- |
-| R6.1 Retries | If a send fails (a `5xx`, `429`, or timeout), the relay tries again with backoff. The row stays `pending`, and `attempts` counts the tries. A `4xx` that is not retryable moves the row to `dead_letter` immediately. | `delivery/retry-then-deliver.json` |
+| R6.1 Retries | If a send fails (a `5xx`, `429`, or timeout), the relay tries again with backoff. The wait is the larger of the backoff and the `Retry-After` header of the answer, and `Retry-After` alone never makes it longer than 60 seconds. The row stays `pending`, and `attempts` counts the tries. A `4xx` that is not retryable moves the row to `dead_letter` immediately. | `delivery/retry-then-deliver.json`, `delivery/rate-limited-then-deliver.json` |
 | R6.2 Dead letter | After `max_attempts` failed sends (10 by default), the row is `dead_letter`, with `last_error`. | `delivery/dead-letter.json` |
 | R6.3 Replay | `POST /admin/outbox/{id}/replay`, from an admin, returns a dead-letter row to `pending` with zero attempts. For a row in a different status, the answer is `409 not_dead_letter`. | `delivery/dead-letter.json` |
 

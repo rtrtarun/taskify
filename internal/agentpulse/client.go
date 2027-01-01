@@ -48,6 +48,8 @@ type StatusError struct {
 	Path   string
 	Code   int
 	Body   string // a short prefix of the response body
+	// RetryAfter is the wait that the Retry-After header asks for, or zero.
+	RetryAfter time.Duration
 }
 
 func (e *StatusError) Error() string {
@@ -413,7 +415,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) (err 
 
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		return &StatusError{Method: method, Path: pathOnly(path), Code: resp.StatusCode, Body: strings.TrimSpace(string(snippet))}
+		return &StatusError{Method: method, Path: pathOnly(path), Code: resp.StatusCode, Body: strings.TrimSpace(string(snippet)),
+			RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 	}
 	if out == nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
@@ -437,6 +440,25 @@ func countsAsFailure(ctx context.Context, err error) bool {
 	}
 	// Transport errors and client timeouts.
 	return true
+}
+
+// parseRetryAfter reads a Retry-After value: whole seconds, or an HTTP date.
+// A missing, bad, negative or past value gives zero.
+func parseRetryAfter(v string, now time.Time) time.Duration {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		return max(0, t.Sub(now))
+	}
+	return 0
 }
 
 func pathOnly(p string) string {
