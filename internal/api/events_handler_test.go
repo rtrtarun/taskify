@@ -24,7 +24,8 @@ type sseEvent struct {
 // stream is an open GET /api/v1/events on a real server.
 type stream struct {
 	t      *testing.T
-	resp   *http.Response
+	status int
+	header http.Header
 	lines  chan string
 	cancel context.CancelFunc
 	raw    strings.Builder
@@ -51,7 +52,7 @@ func openStream(t *testing.T, url, auth string) *stream {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &stream{t: t, resp: resp, lines: make(chan string, 64), cancel: cancel}
+	s := &stream{t: t, status: resp.StatusCode, header: resp.Header, lines: make(chan string, 64), cancel: cancel}
 	go readLines(resp, s.lines)
 	return s
 }
@@ -133,9 +134,9 @@ func TestEventStream(t *testing.T) {
 	bob := token(t, tenant, "usr_bob", "member", time.Hour)
 
 	s := openStream(t, srv.URL+"/api/v1/events?session=tab-1", bob)
-	if s.resp.StatusCode != 200 || s.resp.Header.Get("Content-Type") != "text/event-stream" ||
-		s.resp.Header.Get("Cache-Control") != "no-cache" {
-		t.Fatalf("response: %d %v", s.resp.StatusCode, s.resp.Header)
+	if s.status != 200 || s.header.Get("Content-Type") != "text/event-stream" ||
+		s.header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("response: %d %v", s.status, s.header)
 	}
 	ready := s.expect(live.EventReady)
 	if ready["session"] != "tab-1" || ready["heartbeat_seconds"] != 1.0 {
@@ -181,7 +182,7 @@ func TestEventStream(t *testing.T) {
 	}
 	// What the first stream carried is what the contract describes.
 	hr := httptest.NewRequest(http.MethodGet, "/api/v1/events?session=tab-1", nil)
-	if err := contractValidator(t).Check(hr, 200, s.resp.Header, []byte(s.raw.String())); err != nil {
+	if err := contractValidator(t).Check(hr, 200, s.header, []byte(s.raw.String())); err != nil {
 		t.Error(err)
 	}
 	for _, name := range []string{"LiveReady", "LiveTaskChanged", "LiveAgentJobChanged", "LiveClosed"} {
