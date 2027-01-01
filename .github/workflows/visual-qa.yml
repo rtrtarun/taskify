@@ -27,8 +27,6 @@ jobs:
     defaults:
       run:
         working-directory: web
-    env:
-      VISUAL_OUT: ${{ runner.temp }}/shots
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
@@ -40,15 +38,16 @@ jobs:
       - name: Install the browser
         run: npx playwright install --with-deps chromium
       - name: Take the screenshots
-        run: npx playwright test -c playwright.visual.config.ts
+        run: VISUAL_OUT="$RUNNER_TEMP/shots" npx playwright test -c playwright.visual.config.ts
       - name: Publish them on the visual-qa branch
         working-directory: ${{ github.workspace }}
         env:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
-          TREE: ${{ runner.temp }}/visual-qa
         run: |
           set -euo pipefail
+          VISUAL_OUT="$RUNNER_TEMP/shots"
+          TREE="$RUNNER_TEMP/visual-qa"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin visual-qa >/dev/null; then
