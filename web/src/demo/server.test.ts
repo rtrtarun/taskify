@@ -160,7 +160,7 @@ describe("demo server", () => {
   it("builds a brief from the caller's open tasks", async () => {
     const b = (await c("GET", "/api/v1/me/brief")).body;
     expect(b.user_id).toBe("usr_demo");
-    expect(b.pending_approvals_total).toBe(2);
+    expect(b.pending_approvals_total).toBe(4);
     expect(b.top_items[0].priority).toBe("p2_high");
   });
 

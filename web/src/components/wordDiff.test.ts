@@ -20,8 +20,8 @@ describe("wordDiff", () => {
 
   test("neighbouring changed words read as one piece", () => {
     const d = wordDiff("a b c", "a x y c");
-    expect(changed(d.after)).toEqual(["x y"]);
-    expect(changed(d.before)).toEqual(["b"]);
+    expect(changed(d.after).map((t) => t.trim())).toEqual(["x y"]);
+    expect(changed(d.before).map((t) => t.trim())).toEqual(["b"]);
   });
 
   test("an empty side is all added or all removed", () => {

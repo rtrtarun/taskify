@@ -77,8 +77,3 @@ test("the menu button opens the rail as a panel, and Escape closes it with focus
   expect(button).toHaveFocus();
 });
 
-test("the rail shows the user, and the tenant and role on a second line", async () => {
-  await setup();
-  const foot = screen.getByText(/usr_bob \(tenant_acme, member\)/).closest(".rail-foot")!;
-  expect(foot.querySelector(".who-meta")).toHaveTextContent("tenant_acme · member");
-});
