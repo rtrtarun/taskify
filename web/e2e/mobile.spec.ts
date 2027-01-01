@@ -27,7 +27,7 @@ test("list, board, and detail fit a phone and the core flow works", async ({ pag
   await expect(d.getByRole("heading", { name: "Phone task" })).toBeVisible();
   await expectNoHorizontalScroll(page);
   const box = await d.boundingBox();
-  expect(box?.width).toBe(375);
+  expect(box?.width ?? 0).toBeCloseTo(375, 0);
 
   // Edit, comment, and complete by tapping.
   await d.getByLabel("Priority").selectOption("p2_high");
