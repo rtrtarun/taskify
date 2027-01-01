@@ -41,6 +41,16 @@ func (r *DependencyRepo) Create(ctx context.Context, d domain.Dependency) (bool,
 	return tag.RowsAffected() == 1, nil
 }
 
+func (r *DependencyRepo) Delete(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID) (bool, error) {
+	tag, err := r.db.q(ctx).Exec(ctx, `
+		DELETE FROM task_dependencies
+		WHERE tenant_id = $1 AND task_id = $2 AND depends_on_task_id = $3`, tenantID, taskID, dependsOnID)
+	if err != nil {
+		return false, mapErr(err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 // Reaches walks the graph from from. UNION, not UNION ALL, makes the walk
 // stop even if the stored graph already contains a cycle.
 func (r *DependencyRepo) Reaches(ctx context.Context, tenantID string, from, to uuid.UUID) (bool, error) {

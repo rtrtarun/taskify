@@ -1,0 +1,27 @@
+{
+  "description": "A person links a todo task to an open task: the server applies the same quiet dependency block as for an agent's link, lists the link in both directions, and lifts the block with task.unblocked when the upstream task is completed.",
+  "rules": ["R4.5", "R4.7", "R5.6"],
+  "steps": [
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Get the budget"}},
+      "expect": {"status": 201}, "capture": {"blocker": "id"}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Book the venue", "priority": "p2_high", "assignee_id": "usr_carol"}},
+      "expect": {"status": 201}, "capture": {"task": "id"}},
+    {"name": "link", "request": {"method": "POST", "path": "/api/v1/tasks/{{task}}/dependencies", "headers": {"If-Match": "\"1\""}, "body": {"depends_on": "{{blocker}}"}},
+      "expect": {"status": 200, "headers": {"ETag": "\"2\""}, "body": {"id": "{{task}}", "status": "blocked", "blocked_reason": "dependency", "version": 2}},
+      "outbox": {"rows": [{"event_type": "task.blocked", "recipient": "usr_carol", "idempotency_key": "taskify:{{tenant}}:{{task}}:task.blocked:v2"}]},
+      "agentpulse": {"notifications": [{"eventType": "task.blocked", "userId": "usr_carol", "priorityHint": "high", "channels": "$absent",
+        "payload": {"blockedReason": "dependency", "actorKind": "system", "bypassDigest": "$absent", "blockerTaskId": "{{blocker}}"}}]}},
+    {"name": "the same link again", "request": {"method": "POST", "path": "/api/v1/tasks/{{task}}/dependencies", "body": {"depends_on": "{{blocker}}", "version": 2}},
+      "expect": {"status": 200, "body": {"status": "blocked", "version": 2}},
+      "outbox": {"rows": []}},
+    {"name": "list downstream", "request": {"method": "GET", "path": "/api/v1/tasks/{{task}}/dependencies"},
+      "expect": {"status": 200, "body": {"task_id": "{{task}}", "depends_on": [{"id": "{{blocker}}", "status": "todo"}], "dependents": []}}},
+    {"name": "list upstream", "request": {"method": "GET", "path": "/api/v1/tasks/{{blocker}}/dependencies"},
+      "expect": {"status": 200, "body": {"task_id": "{{blocker}}", "depends_on": [], "dependents": [{"id": "{{task}}", "blocked_reason": "dependency"}]}}},
+    {"name": "finish the upstream task", "request": {"method": "POST", "path": "/api/v1/tasks/{{blocker}}/complete"},
+      "expect": {"status": 200, "body": {"status": "completed"}},
+      "outbox": {"rows": [{"event_type": "task.unblocked", "recipient": "usr_carol", "idempotency_key": "taskify:{{tenant}}:{{task}}:task.unblocked:v3"}]}},
+    {"name": "ready", "request": {"method": "GET", "path": "/api/v1/tasks/{{task}}"},
+      "expect": {"status": 200, "body": {"status": "todo", "blocked_reason": null, "version": 3}}}
+  ]
+}

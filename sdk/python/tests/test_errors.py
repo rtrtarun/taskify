@@ -26,6 +26,7 @@ CASES = [
     (409, "already_decided", errors.AlreadyDecidedError),
     (409, "not_awaiting_approval", errors.NotAwaitingApprovalError),
     (409, "not_dead_letter", errors.NotDeadLetterError),
+    (409, "dependency_cycle", errors.DependencyCycleError),
     (502, "upstream_error", errors.UpstreamError),
     (503, "upstream_unavailable", errors.UpstreamError),
     (500, "internal_error", errors.ServerError),

@@ -1,0 +1,28 @@
+{
+  "description": "A started task keeps its status when a person links it: its assignee gets task.dependency_added, then task.dependency_resolved and task.dependency_reopened as the upstream task is completed and reopened. Each key ends with the upstream task's ID and version.",
+  "rules": ["R4.5", "R4.7", "R5.6"],
+  "steps": [
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Vendor API key"}},
+      "expect": {"status": 201}, "capture": {"blocker": "id"}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Connect the vendor", "assignee_id": "usr_carol"}},
+      "expect": {"status": 201}, "capture": {"task": "id"}},
+    {"request": {"method": "PATCH", "path": "/api/v1/tasks/{{task}}", "body": {"version": 1, "status": "in_progress"}},
+      "expect": {"status": 200, "body": {"version": 2}}},
+    {"name": "link", "request": {"method": "POST", "path": "/api/v1/tasks/{{task}}/dependencies", "headers": {"If-Match": "2"}, "body": {"depends_on": "{{blocker}}"}},
+      "expect": {"status": 200, "body": {"status": "in_progress", "blocked_reason": null, "version": 2}},
+      "outbox": {"rows": [{"event_type": "task.dependency_added", "recipient": "usr_carol",
+        "idempotency_key": "taskify:{{tenant}}:{{task}}:task.dependency_added:{{blocker}}:v1"}]},
+      "agentpulse": {"notifications": [{"eventType": "task.dependency_added", "userId": "usr_carol", "payload": {"actorKind": "system", "blockerTaskId": "{{blocker}}"}}]}},
+    {"name": "finish the upstream task", "request": {"method": "POST", "path": "/api/v1/tasks/{{blocker}}/complete"},
+      "expect": {"status": 200, "body": {"status": "completed", "version": 2}},
+      "outbox": {"includes": true, "rows": [{"event_type": "task.dependency_resolved", "recipient": "usr_carol",
+        "idempotency_key": "taskify:{{tenant}}:{{task}}:task.dependency_resolved:{{blocker}}:v2"}]}},
+    {"name": "reopen the upstream task", "request": {"method": "PATCH", "path": "/api/v1/tasks/{{blocker}}", "body": {"version": 2, "status": "in_progress"}},
+      "expect": {"status": 200, "body": {"version": 3}},
+      "outbox": {"includes": true, "rows": [{"event_type": "task.dependency_reopened", "recipient": "usr_carol",
+        "idempotency_key": "taskify:{{tenant}}:{{task}}:task.dependency_reopened:{{blocker}}:v3"}]},
+      "agentpulse": {"notifications": [{"eventType": "task.dependency_reopened", "userId": "usr_carol", "priorityHint": "high"}]}},
+    {"name": "still started", "request": {"method": "GET", "path": "/api/v1/tasks/{{task}}"},
+      "expect": {"status": 200, "body": {"status": "in_progress", "version": 2}}}
+  ]
+}

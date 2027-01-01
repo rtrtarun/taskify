@@ -49,6 +49,18 @@ func (r *DependencyRepo) Create(ctx context.Context, d domain.Dependency) (creat
 	return created, err
 }
 
+func (r *DependencyRepo) Delete(ctx context.Context, tenantID string, taskID, dependsOnID uuid.UUID) (deleted bool, err error) {
+	err = r.st.do(ctx, func(s *state) error {
+		k := depKey{taskID, dependsOnID}
+		if d, ok := s.deps[k]; ok && d.TenantID == tenantID {
+			delete(s.deps, k)
+			deleted = true
+		}
+		return nil
+	})
+	return deleted, err
+}
+
 func (r *DependencyRepo) Reaches(ctx context.Context, tenantID string, from, to uuid.UUID) (found bool, err error) {
 	err = r.st.do(ctx, func(s *state) error {
 		seen := map[uuid.UUID]bool{}

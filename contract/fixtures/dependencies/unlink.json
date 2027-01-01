@@ -1,0 +1,32 @@
+{
+  "description": "A person removes links. The dependency block stays while an open link is left, and goes with task.unblocked when the last one is removed. Removing a link that is not there changes nothing.",
+  "rules": ["R4.7", "R5.6"],
+  "steps": [
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "First"}},
+      "expect": {"status": 201}, "capture": {"first": "id"}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Second"}},
+      "expect": {"status": 201}, "capture": {"second": "id"}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks", "body": {"workspace_id": "{{workspace}}", "title": "Waits on both", "assignee_id": "usr_carol"}},
+      "expect": {"status": 201}, "capture": {"task": "id"}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks/{{task}}/dependencies", "body": {"depends_on": "{{first}}", "version": 1}},
+      "expect": {"status": 200, "body": {"status": "blocked", "version": 2}}},
+    {"request": {"method": "POST", "path": "/api/v1/tasks/{{task}}/dependencies", "body": {"depends_on": "{{second}}", "version": 2}},
+      "expect": {"status": 200, "body": {"status": "blocked", "version": 2}}},
+    {"name": "no version", "request": {"method": "DELETE", "path": "/api/v1/tasks/{{task}}/dependencies/{{first}}"},
+      "expect": {"status": 428, "error_code": "version_required"}},
+    {"name": "stale version", "request": {"method": "DELETE", "path": "/api/v1/tasks/{{task}}/dependencies/{{first}}", "headers": {"If-Match": "1"}},
+      "expect": {"status": 409, "error_code": "version_conflict", "body": {"error": {"details": {"current_version": 2}}}}},
+    {"name": "one link is left", "request": {"method": "DELETE", "path": "/api/v1/tasks/{{task}}/dependencies/{{first}}", "headers": {"If-Match": "\"2\""}},
+      "expect": {"status": 200, "body": {"status": "blocked", "blocked_reason": "dependency", "version": 2}},
+      "outbox": {"rows": []}},
+    {"name": "the last link", "request": {"method": "DELETE", "path": "/api/v1/tasks/{{task}}/dependencies/{{second}}", "headers": {"If-Match": "2"}},
+      "expect": {"status": 200, "headers": {"ETag": "\"3\""}, "body": {"status": "todo", "blocked_reason": null, "version": 3}},
+      "outbox": {"rows": [{"event_type": "task.unblocked", "recipient": "usr_carol", "idempotency_key": "taskify:{{tenant}}:{{task}}:task.unblocked:v3"}]},
+      "agentpulse": {"notifications": [{"eventType": "task.unblocked", "userId": "usr_carol", "payload": {"blockerTaskId": "{{second}}", "previousStatus": "blocked", "status": "todo"}}]}},
+    {"name": "no link is left", "request": {"method": "DELETE", "path": "/api/v1/tasks/{{task}}/dependencies/{{second}}", "headers": {"If-Match": "3"}},
+      "expect": {"status": 200, "body": {"status": "todo", "version": 3}},
+      "outbox": {"rows": []}},
+    {"name": "the list is empty", "request": {"method": "GET", "path": "/api/v1/tasks/{{task}}/dependencies"},
+      "expect": {"status": 200, "body": {"depends_on": [], "dependents": []}}}
+  ]
+}

@@ -13,6 +13,7 @@ This folder divides the open milestones in [milestones.md](../milestones.md) int
 Open work:
 
 - M16, the web workspace (F1 to F3): see section 9 below.
+- M17, dependency links by hand and live updates (F4, F7): see section 10 below.
 - M0-07, the check against a real AgentPulse: see section 2 below.
 
 The finished task lists, the record of what we built, and the documents that we replaced are in [docs/archive](../archive/README.md).
@@ -73,7 +74,6 @@ These are points that the architecture does not settle. Each one still needs an 
 | G10 | Who can approve or reject a proposal | The assignee of the task, its creator, or an admin. All other persons get `403`. | Yes |
 | G16 | The learning agent "reads AgentPulse feedback analytics", but the architecture names no endpoint | Resolved by [blockers.md](../blockers.md) R7: `GET /v1/analytics/feedback?tenantId=&since=`. The job runs one time each week: one job for each tenant in each ISO week (D55). | Resolved (R7, D54 to D58). Run against a real AgentPulse in M0-07 |
 | G17 | No identity provider is named, and Taskify has no login endpoint | Owner action O2, deferred (decision 38). Development uses `cmd/devtoken`. | Deferred by the owner |
-| G23 | Architecture section 4.3 tells that a person can add a dependency, but section 5.4 has no endpoint for it | Only the service operation exists until an endpoint is specified (rule 12: do not build it ad hoc). | Decided 2026-12-06: edit access on the waiting task, read access on the other task (architecture decision 43). The endpoint specification is milestones F4 |
 
 ## 4. Order of work
 
@@ -130,7 +130,7 @@ Update this table when milestones close. M1 to M13 are done. See the [implementa
 | M14 Web frontend (R3) | 13 | Done. M14-01 to M14-13 are done. The keyboard, labelled-control, and phone-width browser tests are in `web/e2e/a11y.spec.ts` and `mobile.spec.ts` |
 | M15 Python SDK | 5 | Done: `sdk/python`, with a CI job. Owner action O3 is to reserve `taskify-sdk` on the public index |
 | M16 Web workspace (F1 to F3) | 9 | In review: M16-01 to M16-09, web only. See section 9 |
-| M17 Dependencies and live updates (F4, F7) | to be written | Planned: contract first, then server, CLI, SDK, web. F7 comes after F4 |
+| M17 Dependencies and live updates (F4, F7) | 10 | In review: M17-01 to M17-10. See section 10. G23 is closed |
 | M18 Notification preferences (F5) | to be written | Planned: waits for AgentPulse slice 40a-4a and M0-07 |
 
 ## 8. Departures found during implementation
@@ -140,8 +140,18 @@ Record each departure when you find it, so that we can correct the architecture 
 | # | Where | What the code does | Why |
 | --- | --- | --- | --- |
 | D88 | M16-04 | The web keeps the state that a task had before it was blocked in the browser (`localStorage`, key `taskify.before-blocked.<id>`). The picker uses it as its default when the task leaves `blocked`, and falls back to `in_progress`. | The server keeps `status_before_blocked`, but the API does not return it. A contract change is out of scope for M16 (no contract change in F1 to F3). Expose the field in M17 to remove the local copy. |
-| D89 | M16-06 | The web builds the dependency links (the lock pill, the route, the full-page graph) from the completed decomposer jobs and the subtasks of their parents: at most 50 jobs and 25 parents. A link that a person adds by hand (F4) does not show yet. | The API has no endpoint for the dependencies of one task. F4 adds one in M17. |
+| D89 | M16-06 | The web builds the dependency links (the lock pill, the route, the full-page graph) from the completed decomposer jobs and the subtasks of their parents: at most 50 jobs and 25 parents. | The API had no endpoint for the dependencies of one task. **Revisited in M17 (D97):** the route in the drawer and on the detail page now reads `GET /tasks/{id}/dependencies`, so a link that a person adds by hand shows. The lock pill and the graph page still use the index, with the route as the fallback. |
 | D90 | M16-04, M16-07 | The reason for a block, and the reason for a rejected proposal, go on the task as a comment (`Blocked: <reason>`, `Rejected the <agent>'s proposal (<tools>). Reason: <reason>`). The rejected proposal shows the reason in its outcome line. | The block transition and the dismiss endpoint take no reason. A comment keeps the reason in the audit trail without a contract change. |
+| D91 | M17-05 | The stream session is the `session` query parameter. The web sends a random value for each page load (not `sessionStorage`, because a copied tab copies it). Without the parameter, the session is a hash of the credential. A new stream with the same person and session closes the old stream with a `closed` event (reason `replaced`). | Decisions 14 and 20 ask for one stream for each session, but the API has no session object. The query parameter holds no secret. |
+| D92 | M17-05 | Postgres triggers (migration `000011`) send `NOTIFY taskify_live` when a task, a comment, a dependency, or an agent job changes. One listener on each replica fans the notices out to the open streams of the tenant. | The triggers catch each write path, also the worker and the agents, with no change to the service code. A notice carries only IDs, so it stays below the 8000-byte limit. |
+| D93 | M17-03 | The CLI commands are `taskctl task link <id> <depends-on>` and `taskctl task unlink <id> <depends-on>`, under `task` like the other task verbs. A cycle exits with code 2 (usage), because the person must change the input. | The milestone names `taskctl link` and `taskctl unlink`. The `task` group keeps one place for each task verb. |
+| D94 | M17-02 | An unlink of a link that does not exist returns `200` with the task as it is. It writes no event. | A retry after a lost response must not fail. |
+| D95 | M17-02 | A task ID or a `depends_on` that is not a UUID returns `404`, not `400`. A body with no `depends_on` returns `422`. | The other task routes return `404` for an ID that they cannot find, so a client cannot tell a bad ID from a task in another tenant. |
+| D96 | M17-02 | Decision 43 (edit access on the waiting task, read access on the other task) is the same check as membership of the tenant. Each member can edit each task in the tenant. | The permission model has no access level for each task. The check is in the service, so a future access level changes one place. |
+| D97 | M17-01 | The contract adds `GET /tasks/{id}/dependencies`, with the tasks in both directions. | The web needs the links of one task to show the route and the unlink buttons (revisits D89). |
+| D98 | M17-07 | The typeahead reads `GET /tasks?limit=200` (and `id_prefix` when the text looks like an ID) and filters the titles in the browser, at most 8 matches. It does not hide the task itself or the tasks that make a loop: the server refuses them (client rule 11.1). | The API has no text search. |
+| D99 | M17-05 | There are no new environment variables. The heartbeat is 15 s and a stream closes after 30 min (reason `expired`), then the client connects again. | Fixed values are enough for one replica count. Add variables when an operator needs them. |
+| D100 | M17-08 | The demo build does not open a stream. It keeps the poll. | The demo has no server. The poll interval of the demo is short enough for one browser. |
 
 ## 9. M16 Web workspace (F1 to F3)
 
@@ -159,3 +169,19 @@ The web app only. There is no contract change and no new runtime dependency. [mi
 | M16-08 | **Shell on a phone.** The rail becomes a panel that the menu button opens. The rail footer shows the user, and the tenant and role on a second line. | `web/src/components/Layout.tsx`, `web/src/styles.css` | The phone browser test opens the navigation from the menu button, with no sideways scroll | Routine, S | none |
 | M16-09 | **Styles, motion, and checks.** Drawer 180ms slide, toasts 160ms, none when the person asks for less motion. The contrast check passes. The demo data gets a second and a third triage proposal. The visual check shoots the drawer, the approvals split view, and the graph page. | `web/src/styles.css`, `web/src/demo/seed.ts`, `web/e2e-visual/screens.spec.ts` | CI and the visual check pass | Routine, S | M16-02 to M16-08 |
 
+## 10. M17 Dependency links by hand and live updates (F4, F7)
+
+The contract comes first. Then the server, the generated clients, the CLI, the Python SDK, and the web. [milestones.md](../milestones.md) gives the scope (F4, F7). Architecture 4.3 and decisions 14, 20, and 43 apply.
+
+| ID | Task | Files | Done when | Level, size | After |
+| --- | --- | --- | --- | --- | --- |
+| M17-01 | **Contract.** `GET`, `POST /tasks/{id}/dependencies` (`depends_on` and the version in the body or `If-Match`), `DELETE /tasks/{id}/dependencies/{depends_on}` (`If-Match`). Error code `dependency_cycle` (`409`). `GET /events` as `text/event-stream`, with the event schemas. Rules R4.7, R5.6, R12.1, and client rule 6. | `contract/openapi.yaml`, `contract/RULES.md`, `contract/fixtures/dependencies/` | The route check passes. The fixtures cover the notices (D64), a direct and a transitive cycle, a self-link, a stale version, and another tenant | Routine, M | none |
+| M17-02 | **Server links.** Link and unlink use the service operation of the agents, with the version check. The link blocks the task through the system block (4.3). The last unlink lifts that block with `task.unblocked`. A manual block stays. | `internal/service/dependency_service.go`, `internal/api/dependency_handler.go`, `internal/domain/` | Handler and service tests, with a race between unlink and completion. Coverage of the changed packages stays at 90% or more | Routine, M | M17-01 |
+| M17-03 | **CLI.** `taskctl task link` and `taskctl task unlink` (D93). | `cmd/taskctl/task_link.go` | Tests for the output, a stale version, and the cycle exit code | Routine, S | M17-06 |
+| M17-04 | **Python SDK.** `tasks.dependencies()`, `tasks.link()`, `tasks.unlink()`, sync and async. `DependencyCycleError`. | `sdk/python/` | Tests for each method and the error | Routine, S | M17-06 |
+| M17-05 | **Server stream.** `GET /events` with the token in the header only. One stream for each session (D91). `retry`, a `ready` event, a `: ping` comment each 15 s, and a `closed` event with a reason. Triggers and one listener for each replica (D92). | `internal/api/events_handler.go`, `internal/live/`, `internal/repository/postgres/listen.go`, `migrations/000011_*` | Tests: the stream lives past the write timeout, a token in the URL gets `401`, a second stream closes the first, the listener connects again. The down script removes the triggers | Complex, M | M17-01 |
+| M17-06 | **Generated clients.** The Go client, `web/src/api/schema.d.ts`, and the Python models come from the contract. | `pkg/client/`, `web/src/api/`, `sdk/python/` | The CI generate checks pass | Routine, S | M17-01 |
+| M17-07 | **Web links.** In the drawer: `+ Link dependency` opens a typeahead that searches the tasks of the workspace (D98). Each row in "Waits on" has an unlink button. A cycle (`409`) and a self-link (`422`) show in the control. | `web/src/pages/task-detail/DependencyRoute.tsx`, `web/src/hooks/useTaskDependencies.ts` | Unit tests and a browser test. The visual check shoots the open control | Routine, M | M17-06 |
+| M17-08 | **Demo.** The demo server has the same endpoints and the same order of checks (D100). | `web/src/demo/server.ts` | The demo test links two tasks, gets the loop refusal, and unlinks | Routine, S | M17-07 |
+| M17-09 | **Web live updates.** A streaming `fetch` with a `ReadableStream` (no new dependency). Events make the matching TanStack Query keys stale. The poll stops while the stream is healthy. When the stream stops, the client waits (1 s to 30 s, with jitter) and polls again. | `web/src/api/live.ts`, `web/src/hooks/useLiveUpdates.ts` | Unit tests for the parser and the fallback. A browser test with two browsers shows a change in less than 1 s, and the poll when the stream fails | Complex, M | M17-05 |
+| M17-10 | **Docs.** The API table and the live update notes in `README.md`, architecture 4.3, 5.4, and 9.5, and this section. | `README.md`, `docs/` | The docs use ASD-STE100 | Routine, S | M17-01 to M17-09 |

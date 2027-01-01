@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 
+	"github.com/rtrtarun/taskify/internal/live"
 	"github.com/rtrtarun/taskify/internal/observability"
 	"github.com/rtrtarun/taskify/internal/service"
 )
@@ -30,6 +31,14 @@ type Deps struct {
 	// Notifications serves /notifications. Nil leaves those routes out.
 	Notifications *service.NotificationService
 	Learning      LearningClient
+	// Live hands change notices to the event streams (GET /api/v1/events).
+	// Nil gives the router a hub of its own that nothing publishes to: the
+	// streams then carry only heartbeats.
+	Live *live.Hub
+	// LiveHeartbeat and LiveMaxAge shape the event streams. Zero means
+	// DefaultLiveHeartbeat and DefaultLiveMaxAge.
+	LiveHeartbeat time.Duration
+	LiveMaxAge    time.Duration
 	// SPA is the built frontend, served at / when set (SERVE_EMBEDDED_SPA).
 	// It never answers a path under /api/.
 	SPA fs.FS
@@ -59,6 +68,9 @@ type handlers struct {
 	contacts      *service.ContactService
 	notifications *service.NotificationService
 	learning      LearningClient
+	live          *live.Hub
+	liveHeartbeat time.Duration
+	liveMaxAge    time.Duration
 	webhookSecret string
 	version       string
 	logger        *slog.Logger
@@ -104,7 +116,17 @@ func newMux(d Deps) (*chi.Mux, error) {
 		return nil, err
 	}
 	limiter := newRateLimiter(d.RateLimit)
+	if d.Live == nil {
+		d.Live = live.NewHub()
+	}
+	if d.LiveHeartbeat <= 0 {
+		d.LiveHeartbeat = DefaultLiveHeartbeat
+	}
+	if d.LiveMaxAge <= 0 {
+		d.LiveMaxAge = DefaultLiveMaxAge
+	}
 	h := &handlers{
+		live: d.Live, liveHeartbeat: d.LiveHeartbeat, liveMaxAge: d.LiveMaxAge,
 		tasks: d.Tasks, workspaces: d.Workspaces, feedback: d.Feedback, webhooks: d.Webhooks, agentJobs: d.AgentJobs, outbox: d.Outbox,
 		contacts: d.Contacts, notifications: d.Notifications, learning: d.Learning, webhookSecret: d.WebhookSecret, version: d.Version, logger: d.Logger, now: d.Now,
 	}
@@ -138,6 +160,7 @@ func newMux(d Deps) (*chi.Mux, error) {
 			authenticated(r)
 			r.Get("/me", h.getMe)
 			r.Get("/workspaces", h.listWorkspaces)
+			r.Get("/events", h.streamEvents)
 			r.Route("/tasks", h.taskRoutes)
 			if h.agentJobs != nil {
 				r.Route("/agent-jobs", h.agentJobRoutes)

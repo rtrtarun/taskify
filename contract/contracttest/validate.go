@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
@@ -34,8 +35,18 @@ type Validator struct {
 	errs   *openapi3.Schema
 }
 
+var registerStream sync.Once
+
+// decodeStream reads a text/event-stream body (GET /api/v1/events) as the
+// string that the contract gives as its schema.
+func decodeStream(body io.Reader, _ http.Header, _ *openapi3.SchemaRef, _ openapi3filter.EncodingFn) (any, error) {
+	b, err := io.ReadAll(body)
+	return string(b), err
+}
+
 // NewValidator loads the contract for response validation.
 func NewValidator() (*Validator, error) {
+	registerStream.Do(func() { openapi3filter.RegisterBodyDecoder("text/event-stream", decodeStream) })
 	doc, err := Load()
 	if err != nil {
 		return nil, err

@@ -27,6 +27,7 @@ func TestExitCodes(t *testing.T) {
 		{"version conflict", 409, errBody("version_conflict"), exitConflict},
 		{"stale proposal", 409, errBody("stale_version"), exitConflict},
 		{"other conflict", 409, errBody("already_decided"), exitUnexpected},
+		{"dependency cycle", 409, errBody("dependency_cycle"), exitUsage},
 		{"validation", 422, errBody("validation_failed"), exitUsage},
 		{"bad request", 400, errBody("invalid_request"), exitUsage},
 		{"server error", 500, errBody("internal_error"), exitUnexpected},

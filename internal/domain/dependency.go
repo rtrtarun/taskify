@@ -65,6 +65,9 @@ type BlockerRef struct {
 	Title   string
 	Status  Status
 	Version int
+	// Unlinked is set when a person removed the link to this task, rather
+	// than the task being resolved. Only the notification text uses it.
+	Unlinked bool
 }
 
 func refOf(blocker *Task) *BlockerRef {
@@ -112,6 +115,16 @@ func (t *Task) LiftDependencyBlock(blocker *Task, now time.Time) ([]Event, error
 	e := NewDependencyEvent(EventTaskUnblocked, t, blocker, now)
 	e.PreviousStatus = prev
 	return []Event{e}, nil
+}
+
+// LiftUnlinkedBlock is LiftDependencyBlock after a person removed the link to
+// blocker, which is not resolved: the task.unblocked text says so.
+func (t *Task) LiftUnlinkedBlock(blocker *Task, now time.Time) ([]Event, error) {
+	events, err := t.LiftDependencyBlock(blocker, now)
+	for i := range events {
+		events[i].Blocker.Unlinked = true
+	}
+	return events, err
 }
 
 // NewSystemComment returns a comment written by Taskify itself. It raises no

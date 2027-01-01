@@ -23,10 +23,10 @@ This section gives the items that we want to build after R3, in the order that w
 | F1 | Task inspector drawer (M16) | none | no | none |
 | F2 | Approvals split-pane with `A` / `R` shortcuts (M16) | none | no (`S` dropped) | F1 |
 | F3 | Keyboard task actions (`E`, `B`, `S`) (M16) | none | no | F1 |
-| F4 | Add and remove a dependency by hand (G23) | yes | no (decided) | none |
+| F4 | Add and remove a dependency by hand (G23) (M17) | yes | no (decided) | none |
 | F5 | Quiet hours and per-event mutes | yes (proxy) | no (stored in AgentPulse) | AgentPulse slice 40a-4a, M0-07 |
 | F6 | Task deletion | none | no (not built) | none |
-| F7 | Live updates, phase 2 (Server-Sent Events) | yes | no (decisions 14, 20) | F4 |
+| F7 | Live updates, phase 2 (Server-Sent Events) (M17) | yes | no (decisions 14, 20) | F4 |
 | F8 | Public SDK wheels | none | the owner (O2, O3) | v1.0 |
 | F9 | Other client languages | none | which language | none |
 
@@ -74,6 +74,7 @@ This section gives the items that we want to build after R3, in the order that w
 - **Clients:** `taskctl link` and `taskctl unlink`, the Python SDK, and in the drawer, a "+ Link dependency" typeahead and unlink buttons in the upstream list. The client shows a `409` (cycle) and a `422` (self-link) inline. The conformance suite gets fixtures for the dependency notices that it could not reach before (decision D64).
 - **Who can link:** a person with edit access to the waiting task and read access to the task that it waits on (decided above).
 - **Done when:** The contract, server, CLI, SDK, and web all pass the conformance suite. Each of them refuses a cycle.
+- **Status:** M17 builds it ([implementation/README.md](implementation/README.md) section 10). The CLI commands are `taskctl task link` and `taskctl task unlink` (D93). The contract also adds `GET /api/v1/tasks/{id}/dependencies` (D97).
 
 ### F5. Quiet hours and per-event mutes
 
@@ -91,6 +92,7 @@ This section gives the items that we want to build after R3, in the order that w
 
 - **What:** Server-Sent Events on `GET /api/v1/events`, in place of the polling every 15 to 30 seconds. Architecture decisions 14 and 20 already set the shape. There are no WebSockets. The stream authenticates with the bearer header through streaming `fetch`, and never with a token in the URL.
 - **Done when:** A change in one browser shows in a different browser in less than one second. If the stream stops, polling is the fallback. The server holds a maximum of one stream for each session.
+- **Status:** M17 builds it ([implementation/README.md](implementation/README.md) section 10). The session is defined in D91, and the notices come from Postgres triggers (D92).
 
 ### F8. Public SDK wheels
 

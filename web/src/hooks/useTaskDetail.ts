@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, type Schemas } from "../api/client";
 import { addComment, archiveTask, completeTask, pollTask, restoreTask, updateTask, type Task, type TaskDetail } from "../api/tasks";
+import { pollInterval } from "./useLiveUpdates";
 
 export const DETAIL_POLL_MS = 30_000;
 
@@ -26,7 +27,7 @@ export function useTaskDetail(id: string, pollMs: number = DETAIL_POLL_MS) {
       qc.setQueryData(etagKey(id), next.etag);
       return next.data;
     },
-    refetchInterval: pollMs,
+    refetchInterval: pollInterval(pollMs),
     // A missing or foreign task will not appear by asking again.
     retry: (n, err) => !(err instanceof ApiError && err.status < 500) && n < 2,
   });

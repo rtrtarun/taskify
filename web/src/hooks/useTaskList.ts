@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createTask, fetchTaskList, updateTask, type ListSnapshot, type TaskFilters, type TaskStatus } from "../api/tasks";
+import { pollInterval } from "./useLiveUpdates";
 
 /** How often the open list asks whether anything changed (15 to 30 s). */
 export const POLL_MS = 20_000;
@@ -14,7 +15,7 @@ export function useTaskList(filters: TaskFilters, pollMs: number = POLL_MS) {
   const key = ["tasks", "list", filters] as const;
   return useQuery({
     queryKey: key,
-    refetchInterval: pollMs,
+    refetchInterval: pollInterval(pollMs),
     queryFn: async (): Promise<ListSnapshot> => {
       const prev = qc.getQueryData<ListSnapshot>(key);
       const next = await fetchTaskList(filters, { etag: prev?.etag });

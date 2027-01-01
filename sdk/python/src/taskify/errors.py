@@ -81,6 +81,9 @@ class NotAwaitingApprovalError(TaskifyError): ...  # not_awaiting_approval
 class NotDeadLetterError(TaskifyError): ...  # not_dead_letter
 
 
+class DependencyCycleError(TaskifyError): ...  # dependency_cycle: the link would close a cycle
+
+
 class UpstreamError(TaskifyError): ...  # upstream_error, upstream_unavailable
 
 
@@ -127,6 +130,7 @@ _BY_CODE: dict[str, type[TaskifyError]] = {
     "already_decided": AlreadyDecidedError,
     "not_awaiting_approval": NotAwaitingApprovalError,
     "not_dead_letter": NotDeadLetterError,
+    "dependency_cycle": DependencyCycleError,
     "upstream_error": UpstreamError,
     "upstream_unavailable": UpstreamError,
     "internal_error": ServerError,

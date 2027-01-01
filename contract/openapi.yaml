@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Taskify API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Taskify's REST API: tasks, comments, agent jobs, workspaces, and the
     callbacks AgentPulse sends. This document is normative for paths,
@@ -56,6 +56,7 @@ tags:
   - name: agent-jobs
   - name: me
   - name: notifications
+  - name: live
   - name: workspaces
   - name: admin
   - name: webhooks
@@ -613,6 +614,126 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/v1/tasks/{id}/dependencies:
+    parameters:
+      - $ref: "#/components/parameters/TaskID"
+    get:
+      tags: [tasks]
+      operationId: listTaskDependencies
+      summary: The tasks a task waits on, and the tasks that wait on it
+      description: |
+        The direct links of the task, in both directions, open or resolved,
+        archived tasks included. A link comes from a person, from the
+        decomposer, or from the `LinkDependencies` tool; this list does not
+        tell them apart. Each list is in the order of the task IDs.
+      responses:
+        "200":
+          description: The links of the task.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskDependencies"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [tasks]
+      operationId: linkTaskDependency
+      summary: Make a task wait on another task
+      description: |
+        Records that the task (`{id}`) cannot start until `depends_on` is
+        completed or archived. The caller needs edit access to the task and
+        read access to `depends_on` (decision 43): today every member of the
+        tenant has both. The expected version of the task comes from
+        `If-Match` or from `version` in the body; without either the answer
+        is `428`.
+
+        The effect on the task is the one an agent's link has
+        (contract/RULES.md R4.7): a `todo` task gets a quiet dependency block
+        (its version goes up), a task in progress keeps its status and gets
+        `task.dependency_added`, and any other task, or a link to a resolved
+        task, changes nothing but the link. A link that exists already
+        changes nothing. `depends_on` is never changed.
+
+        A link that would close a cycle answers `409 dependency_cycle`; a
+        link from a task to itself `422 validation_failed`; a `depends_on`
+        in another tenant, unknown, or malformed `404`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DependencyLink"
+      responses:
+        "200":
+          $ref: "#/components/responses/TaskUpdated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/tasks/{id}/dependencies/{depends_on}:
+    parameters:
+      - $ref: "#/components/parameters/TaskID"
+      - name: depends_on
+        in: path
+        required: true
+        description: The ID of the task that `{id}` waits on. A malformed ID answers `404`.
+        schema:
+          $ref: "#/components/schemas/Uuid"
+    delete:
+      tags: [tasks]
+      operationId: unlinkTaskDependency
+      summary: Stop a task waiting on another task
+      description: |
+        Removes the link and returns the task. The expected version of the
+        task comes from `If-Match`; without it the answer is `428`. When the
+        task has a dependency block and no open dependency is left, the
+        block is lifted as for a resolved dependency: the task returns to
+        its earlier status with `task.unblocked`. A manual block stays.
+        Removing a link that does not exist changes nothing. A `depends_on`
+        in another tenant, unknown, or malformed is `404`.
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          $ref: "#/components/responses/TaskUpdated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "428":
+          $ref: "#/components/responses/PreconditionRequired"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/v1/tasks/{id}/agent-runs:
     parameters:
       - $ref: "#/components/parameters/TaskID"
@@ -861,6 +982,63 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "422":
           $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/v1/events:
+    get:
+      tags: [live]
+      operationId: streamEvents
+      summary: Live updates as Server-Sent Events
+      description: |
+        A stream of short change notices for the caller's tenant (decisions
+        14 and 20). A notice names what changed; the client reads the
+        changed data from the REST endpoints. Authenticate with the
+        `Authorization` header, through a streaming `fetch`; never put a
+        token in the URL. The browser's `EventSource` cannot send the header.
+
+        The events, each with a JSON `data` line:
+
+        - `ready` (`LiveReady`): the first event. The stream is healthy.
+        - `task.changed` (`LiveTaskChanged`): a task, its comments, or its
+          dependency links changed, or the task was deleted.
+        - `agent_job.changed` (`LiveAgentJobChanged`): an agent job was
+          queued or changed status. Only the callers who can see the job get
+          it (contract/RULES.md R7.7).
+        - `closed` (`LiveClosed`): the last event before the server ends
+          the stream.
+
+        The server sends a comment line (`: ping`) every `heartbeat_seconds`,
+        so that proxies keep the connection open. It holds at most one
+        stream for each session: a new stream for the same session closes
+        the older one with `closed` and the reason `replaced`. The session
+        is `session` when the request gives it, and otherwise the
+        credential. The server ends a stream after 30 minutes, with the
+        reason `expired`, so that the client connects again with a current
+        token. A client that misses notices (it was not connected, or it got
+        `closed`) reads its data again.
+      parameters:
+        - name: session
+          in: query
+          description: |
+            An ID that the client selects for its session, such as one for
+            each browser tab. It is not a credential.
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9._-]{1,64}$"
+      responses:
+        "200":
+          description: The stream, until the server or the client ends it.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "500":
@@ -1537,7 +1715,8 @@ components:
       description: |
         Conflicts with the current state. Codes: `version_conflict` (with
         `details.current_version`), `already_exists`, `agent_disabled`,
-        `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.
+        `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,
+        `dependency_cycle`.
       content:
         application/json:
           schema:
@@ -1649,8 +1828,8 @@ components:
                 `invalid_transition`, `unauthorized`, `forbidden`,
                 `not_found`, `version_conflict`, `already_exists`,
                 `version_required`, `rate_limited`, `agent_disabled`,
-                `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`.
-                `upstream_error`, `upstream_unavailable`, `internal_error`.
+                `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`,
+                `dependency_cycle`, `upstream_error`, `upstream_unavailable`, `internal_error`.
                 A client treats a code it does not know by its status.
             message:
               type: string
@@ -2373,6 +2552,87 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Subtask"
+
+    DependencyLink:
+      type: object
+      required: [depends_on]
+      additionalProperties: false
+      properties:
+        depends_on:
+          $ref: "#/components/schemas/Uuid"
+        version:
+          type: integer
+          minimum: 1
+          description: The expected version of the task, when `If-Match` is not sent.
+    TaskDependencies:
+      type: object
+      required: [task_id, depends_on, dependents]
+      properties:
+        task_id:
+          $ref: "#/components/schemas/Uuid"
+        depends_on:
+          type: array
+          description: The tasks that this task waits on.
+          items:
+            $ref: "#/components/schemas/Task"
+        dependents:
+          type: array
+          description: The tasks that wait on this task.
+          items:
+            $ref: "#/components/schemas/Task"
+
+    LiveReady:
+      type: object
+      description: The `data` of the `ready` event.
+      required: [session, heartbeat_seconds]
+      properties:
+        session:
+          type: string
+          description: The session that the stream is for, as the server reads it.
+        heartbeat_seconds:
+          type: integer
+          minimum: 1
+    LiveTaskChanged:
+      type: object
+      description: The `data` of the `task.changed` event.
+      required: [id, version, deleted]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        version:
+          type: integer
+          minimum: 1
+          description: The version of the task after the change.
+        deleted:
+          type: boolean
+          description: True when the task was permanently deleted.
+    LiveAgentJobChanged:
+      type: object
+      description: The `data` of the `agent_job.changed` event.
+      required: [id, task_id, agent_type, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        task_id:
+          type: string
+          format: uuid
+          nullable: true
+        agent_type:
+          $ref: "#/components/schemas/AgentType"
+        status:
+          $ref: "#/components/schemas/AgentJobStatus"
+    LiveClosed:
+      type: object
+      description: The `data` of the `closed` event.
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          enum: [replaced, expired, lagging, shutdown]
+          description: |
+            `replaced`: a newer stream of the same session. `expired`: the
+            stream reached its maximum age. `lagging`: the client did not
+            read fast enough. `shutdown`: the server stops.
 
     AgentJobList:
       type: object

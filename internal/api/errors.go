@@ -101,6 +101,8 @@ func classify(err error) *httpError {
 		return newError(http.StatusConflict, CodeNotDeadLetter, err.Error())
 	case errors.Is(err, domain.ErrAlreadyExists):
 		return newError(http.StatusConflict, CodeAlreadyExists, err.Error())
+	case errors.Is(err, service.ErrDependencyCycle):
+		return newError(http.StatusConflict, CodeDependencyCycle, err.Error())
 	case errors.Is(err, domain.ErrInvalidStateTransition):
 		return newError(http.StatusUnprocessableEntity, CodeInvalidTransition, err.Error())
 	case errors.Is(err, domain.ErrValidation):

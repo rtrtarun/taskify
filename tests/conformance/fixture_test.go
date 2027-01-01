@@ -44,7 +44,7 @@ func TestFixturesAreWellFormed(t *testing.T) {
 			}
 		}
 	}
-	for _, g := range []string{"tasks", "transitions", "events", "delivery", "webhooks", "auth", "agents", "hitl"} {
+	for _, g := range []string{"tasks", "transitions", "events", "delivery", "webhooks", "auth", "agents", "hitl", "dependencies"} {
 		if groups[g] == 0 {
 			t.Errorf("no fixture in group %s", g)
 		}

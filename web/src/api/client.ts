@@ -41,6 +41,16 @@ export function setAuthHooks(h: AuthHooks): void {
   hooks = h;
 }
 
+/**
+ * liveAuth gives the event stream (src/api/live.ts) what the typed client
+ * uses: the current token, and the handler of a 401. The stream cannot go
+ * through openapi-fetch, because it reads the body as it arrives.
+ */
+export const liveAuth = {
+  getToken: (): string | null => hooks.getToken(),
+  onUnauthorized: (): void => hooks.onUnauthorized(),
+};
+
 const authMiddleware: Middleware = {
   onRequest({ request }) {
     const token = hooks.getToken();

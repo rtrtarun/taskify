@@ -79,3 +79,14 @@ async def test_async_connection_error_has_no_token() -> None:
         with pytest.raises(taskify.TaskifyConnectionError) as info:
             await c.comments.add("t", "hi")
     assert TOKEN not in str(info.value) and TOKEN not in repr(c)
+
+
+async def test_async_link_and_unlink_send_the_version() -> None:
+    other = task_json()["id"]
+    rec = Recorder(ok(task_json(version=2)), ok(task_json(version=3)))
+    async with rec.async_client() as c:
+        t = taskify.models.Task.model_validate(task_json())
+        t = await c.tasks.link(t, other)
+        await c.tasks.unlink(t, other)
+    assert [r.method for r in rec.requests] == ["POST", "DELETE"]
+    assert [r.headers["If-Match"] for r in rec.requests] == ['"1"', '"2"']

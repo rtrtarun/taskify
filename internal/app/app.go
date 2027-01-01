@@ -22,6 +22,7 @@ import (
 	"github.com/rtrtarun/taskify/internal/api"
 	"github.com/rtrtarun/taskify/internal/config"
 	"github.com/rtrtarun/taskify/internal/domain"
+	"github.com/rtrtarun/taskify/internal/live"
 	"github.com/rtrtarun/taskify/internal/observability"
 	"github.com/rtrtarun/taskify/internal/repository/postgres"
 	"github.com/rtrtarun/taskify/internal/service"
@@ -45,6 +46,9 @@ type App struct {
 	cleanup    *worker.Cleanup
 	// agents is nil unless AGENTS_ENABLED is true.
 	agents *agent.Runtime
+	// hub feeds the event streams; listener fills it from PostgreSQL.
+	hub      *live.Hub
+	listener *postgres.Listener
 }
 
 // New builds the service. It connects lazily, so it does not fail when
@@ -132,7 +136,12 @@ func assemble(db *postgres.DB, cfg config.Config, logger *slog.Logger, version s
 		}
 	}
 
+	hub := live.NewHub()
+	listener := postgres.NewListener(db, live.Channel)
+	listener.Logger = logger
+
 	handler, err := api.NewRouter(api.Deps{
+		Live:       hub,
 		SPA:        spa,
 		Tasks:      taskSvc,
 		Workspaces: service.NewWorkspaceService(db, postgres.NewWorkspaceRepo(db), postgres.NewRuleRepo(db), client, nil),
@@ -170,12 +179,14 @@ func assemble(db *postgres.DB, cfg config.Config, logger *slog.Logger, version s
 	}
 
 	return &App{
-		agents:  runtime,
-		Handler: handler,
-		cfg:     cfg,
-		logger:  logger,
-		db:      db,
-		relay:   relay,
+		hub:      hub,
+		listener: listener,
+		agents:   runtime,
+		Handler:  handler,
+		cfg:      cfg,
+		logger:   logger,
+		db:       db,
+		relay:    relay,
 		scheduler: worker.NewScheduler(db, tasks, outbox, worker.SchedulerConfig{
 			Interval:          cfg.SchedulerInterval,
 			PublicBaseURL:     cfg.PublicBaseURL,
@@ -244,10 +255,44 @@ func (a *App) RunWorkers(ctx context.Context) error {
 	g.Go(func() error { return a.relay.Run(ctx) })
 	g.Go(func() error { return a.scheduler.Run(ctx) })
 	g.Go(func() error { return a.cleanup.Run(ctx) })
+	g.Go(func() error { return a.runLive(ctx) })
 	if a.agents != nil {
 		g.Go(func() error { return a.agents.Run(ctx) })
 	}
 	return g.Wait()
+}
+
+// runLive passes the database's change notices to the event streams until
+// ctx is cancelled, then ends every stream, so that a shutdown does not wait
+// for them. After a lost connection it ends the open streams too: notices
+// sent meanwhile are lost, and a client that connects again reads its data
+// again.
+func (a *App) runLive(ctx context.Context) error {
+	err := a.listener.Run(ctx, a.liveConnected(), func(payload []byte) { a.liveNotice(ctx, payload) })
+	a.hub.Close()
+	return err
+}
+
+// liveConnected returns the listener's connected callback: each connection
+// after the first ends the open streams, because notices were lost between.
+func (a *App) liveConnected() func() {
+	first := true
+	return func() {
+		if !first {
+			a.hub.Reset(live.ReasonLagging)
+		}
+		first = false
+	}
+}
+
+// liveNotice gives one database notice to the event streams.
+func (a *App) liveNotice(ctx context.Context, payload []byte) {
+	e, err := live.Parse(payload)
+	if err != nil {
+		a.logger.WarnContext(ctx, "live updates: a notice could not be read", "error", err)
+		return
+	}
+	a.hub.Publish(e)
 }
 
 // Run serves HTTP on the configured port and runs the workers until ctx is

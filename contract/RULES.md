@@ -2,7 +2,7 @@
 
 This file gives the rules that a schema cannot express. [openapi.yaml](openapi.yaml) is normative for paths, bodies, and status codes. [events/](events/) is normative for outbox payloads. [tools/](tools/) is normative for the requests that a model can make. This file is normative for all other things that a client, a second server, or a reviewer needs (docs/architecture.md section 9.2). The Go server is the reference implementation.
 
-Each rule names the fixtures in [fixtures/](fixtures/) that encode it. The conformance runner (`tests/conformance`) runs them against any server. `TestRulesCiteFixtures` makes sure that each numbered rule cites a fixture, and that each cited fixture exists. No API call can reach some cases on demand: scheduled briefs and learning, the blocker agent, and dependency links (they have no endpoint yet, G23). For these cases, the rule tells which Go tests cover them.
+Each rule names the fixtures in [fixtures/](fixtures/) that encode it. The conformance runner (`tests/conformance`) runs them against any server. `TestRulesCiteFixtures` makes sure that each numbered rule cites a fixture, and that each cited fixture exists. No API call can reach some cases on demand: scheduled briefs and learning, and the blocker agent. For these cases, the rule tells which Go tests cover them.
 
 ## 1. Formatting
 
@@ -53,6 +53,7 @@ R4.1, the transition matrix. A cell with yes is a permitted transition. A cell w
 | R4.4 Lists | Lists do not include archived tasks, unless the request has `status=archived`. A fetch by ID returns an archived task. | `tasks/complete-archive-restore.json` |
 | R4.5 Block reasons | When a person moves a task to `blocked`, the reason is `manual`, and only a person can remove the block. The server applies `dependency` to a `todo` task that has an open dependency. When the last dependency is completed or archived, the server removes the block and returns the task to its previous status. The server never blocks a task that has started. | `transitions/todo-to-blocked.json` |
 | R4.6 Permanent delete | `DELETE ?permanent=true` is admin only. It answers `204` and removes the task, its comments, watchers, dependency links, agent jobs, outbox rows in all statuses, and the morning briefs that name it. `permanent` accepts only `true` and `false`. | `tasks/permanent-delete.json` |
+| R4.7 Dependency links | `POST /tasks/{id}/dependencies` makes the task wait on `depends_on`, and `DELETE /tasks/{id}/dependencies/{depends_on}` removes the link. The two need the version of the task, as R3.3 tells. A new link has the effect of R4.5: a `todo` task gets the `dependency` block, as a quiet system change (`task.blocked`, no `bypassDigest`), and a task that has started gets `task.dependency_added` and keeps its status. When the server removes the last open link of a task that has the `dependency` block, it removes the block, with `task.unblocked`. A `manual` block stays. A link that exists already, and the removal of a link that does not exist, change nothing (`200`, same version). A link that closes a cycle gets `409 dependency_cycle`. A link from a task to itself gets `422 validation_failed`. A task of a different tenant gets `404`. `GET /tasks/{id}/dependencies` lists the direct links in the two directions. | `dependencies/*.json` |
 
 ## 5. Events and notifications
 
@@ -73,7 +74,7 @@ R5.6, idempotency keys. AgentPulse keeps one notification for each key and tenan
 | Due soon | `taskify:{tenant_id}:{task_id}:due_soon_24h:{due_at as Unix seconds}`, and `due_soon_1h` | `events/due-soon-and-overdue.json` |
 | Overdue | `taskify:{tenant_id}:{task_id}:overdue:{YYYY-MM-DD}` | `events/due-soon-and-overdue.json` |
 | Comment | `taskify:{tenant_id}:{task_id}:task.comment_added:{comment_id}`, then `:{user_id}` when there are several recipients | `events/comment-mention.json` |
-| Dependency notice | `taskify:{tenant_id}:{task_id}:{event_type}:{blocker_id}:v{blocker_version}` for `task.dependency_added`, `task.dependency_resolved`, and `task.dependency_reopened`. `task.unblocked` uses the first format | `agents/decompose.json` (unblocked). The others are only in Go tests (`internal/domain`), because no API call adds a dependency yet (G23) |
+| Dependency notice | `taskify:{tenant_id}:{task_id}:{event_type}:{blocker_id}:v{blocker_version}` for `task.dependency_added`, `task.dependency_resolved`, and `task.dependency_reopened`. `task.unblocked` uses the first format | `dependencies/notices.json`, `dependencies/unlink.json`, `agents/decompose.json` |
 | Approval request | `taskify:{tenant_id}:{task_id}:agent.approval_requested:{job_id}` | `hitl/apply.json` |
 | Escalation | `taskify:{tenant_id}:{task_id}:task.escalated:{job_id}:{user_id}` | Go tests only (`internal/agent` blocker tests) |
 | Morning brief | `taskify:{tenant_id}:{job_id}:digest.morning_brief` | Go tests only (`internal/agent` digest tests), because a brief runs at a fixed hour |
@@ -137,7 +138,7 @@ R10.1, the status of each error code:
 | 403 | `forbidden` |
 | 404 | `not_found`, also for an object of a different tenant and for an unknown route |
 | 405 | `invalid_request`: a method that the route does not have |
-| 409 | `version_conflict`, `already_exists`, `agent_disabled`, `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter` |
+| 409 | `version_conflict`, `already_exists`, `agent_disabled`, `stale_version`, `already_decided`, `not_awaiting_approval`, `not_dead_letter`, `dependency_cycle` |
 | 413 | `invalid_request`: a body larger than 1 MiB |
 | 422 | `validation_failed`, `invalid_transition` |
 | 428 | `version_required` |
@@ -146,7 +147,7 @@ R10.1, the status of each error code:
 | 502 | `upstream_error`: AgentPulse failed the call |
 | 503 | `upstream_unavailable`: the circuit for AgentPulse is open |
 
-Fixtures: `tasks/validation.json`, `tasks/update-needs-version.json`, `tasks/stale-version.json`, `auth/tokens.json`, `auth/member-forbidden.json`, `agents/decompose-disabled.json`, `hitl/*.json`, `delivery/dead-letter.json`.
+Fixtures: `tasks/validation.json`, `tasks/update-needs-version.json`, `tasks/stale-version.json`, `auth/tokens.json`, `auth/member-forbidden.json`, `agents/decompose-disabled.json`, `hitl/*.json`, `delivery/dead-letter.json`, `dependencies/refusals.json`.
 
 A client makes its decisions from `error.code`. For a code that it does not know, the client uses the status.
 
@@ -159,3 +160,16 @@ These rules apply to each generated client (CLI, frontend, SDK):
 3. Updates always send the version (`If-Match`). The client shows a `409` to the person, and never retries it silently.
 4. Clients accept unknown response fields and unknown error codes.
 5. Generate the generated code again from [openapi.yaml](openapi.yaml). Do not edit it by hand.
+6. A client uses a live event only as a signal to read the data again through the REST API. It keeps a poll as a fallback for when the stream stops.
+
+## 12. Live updates
+
+R12.1, the event stream. `GET /api/v1/events` sends Server-Sent Events for the tenant of the caller (decisions 14 and 20). The rules are:
+
+- The caller authenticates with the `Authorization` header. The server never accepts a token in the URL.
+- The stream starts with `retry: 3000` and the `ready` event (`LiveReady`). A comment line (`: ping`) follows each `heartbeat_seconds`.
+- `task.changed` (`LiveTaskChanged`) tells that a task, its comments, or its dependency links changed. `agent_job.changed` (`LiveAgentJobChanged`) tells that an agent job started or changed its status. An event names what changed, never its content. The job events follow the visibility rule of R7.7.
+- The server keeps one stream for each session: the `session` query value, or the credential when there is no `session`. A new stream closes the older one with `closed` and the reason `replaced`. The server also ends a stream after 30 minutes (`expired`), when the client cannot read fast enough (`lagging`), and when the server stops (`shutdown`).
+- A notice comes only after its transaction commits. The server can drop notices (for example, at `lagging`). Thus, after each `ready`, the client reads again the data that it shows.
+
+No fixture can hold a stream, because the runner sends one request and reads one complete response. The Go tests in `internal/api` (`TestEventStream`) and `tests/e2e` (`TestLiveEvents`) cover these rules.

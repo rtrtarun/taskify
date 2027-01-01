@@ -27,6 +27,9 @@ func (h *handlers) taskRoutes(r chi.Router) {
 		r.Post("/feedback", h.recordFeedback)
 		r.Post("/decompose", h.decomposeTask)
 		r.Get("/subtasks", h.listSubtasks)
+		r.Get("/dependencies", h.listDependencies)
+		r.Post("/dependencies", h.linkDependency)
+		r.Delete("/dependencies/{depends_on}", h.unlinkDependency)
 		if h.agentJobs != nil {
 			r.Get("/agent-runs", h.listAgentRuns)
 		}

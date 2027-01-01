@@ -137,6 +137,81 @@ function proposalApplies(job: AgentJob, t: Task): Task {
   return cur;
 }
 
+// Dependency links, with the rules of contract/RULES.md R4.5 and R4.7.
+const waitsOn = (id: string): string[] => data.deps.get(id) ?? [];
+const resolved = (t: Task): boolean => t.status === "completed" || t.status === "archived";
+const hasOpenBlocker = (id: string): boolean => waitsOn(id).some((d) => {
+  const b = data.tasks.get(d);
+  return b !== undefined && !resolved(b);
+});
+
+/** Whether `from` waits on `to`, directly or through other tasks. */
+function reaches(from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    if (n === to) return true;
+    if (seen.has(n)) continue;
+    seen.add(n);
+    stack.push(...waitsOn(n));
+  }
+  return false;
+}
+
+/** Lifts the dependency block of a task that has no open dependency left. */
+function liftIfFree(id: string): void {
+  const t = data.tasks.get(id);
+  if (t && t.status === "blocked" && t.blocked_reason === "dependency" && !hasOpenBlocker(id)) bump(t, { status: "todo", blocked_reason: null });
+}
+
+/** After a task is completed or archived, its dependents may be free. */
+function resolveDependents(blockerId: string): void {
+  for (const [id, ds] of data.deps) if (ds.includes(blockerId)) liftIfFree(id);
+}
+
+const dependentsOf = (id: string): Task[] =>
+  [...data.deps].filter(([, ds]) => ds.includes(id)).map(([d]) => data.tasks.get(d)).filter((t): t is Task => t !== undefined);
+
+async function dependencies(req: Request, t: Task, dependsOn: string | undefined): Promise<Response> {
+  const method = req.method;
+  if (!dependsOn && method === "GET") {
+    const up = waitsOn(t.id).map((d) => data.tasks.get(d)).filter((x): x is Task => x !== undefined);
+    return json(200, { task_id: t.id, depends_on: up, dependents: dependentsOf(t.id) });
+  }
+  if (!dependsOn && method === "POST") {
+    const b = await body(req);
+    const target = typeof b.depends_on === "string" ? b.depends_on : "";
+    if (target === "") return fail(422, "validation_failed", "depends_on is required: the ID of the task to wait on.");
+    const version = expectedVersion(req) ?? (typeof b.version === "number" ? b.version : null);
+    if (version === null) return fail(428, "version_required", "Send the task's version in If-Match or in the body.");
+    if (target === t.id) return fail(422, "validation_failed", "A task cannot depend on itself.");
+    const blocker = data.tasks.get(target);
+    if (!blocker) return notFound();
+    if (version !== t.version) return fail(409, "version_conflict", "The task changed since you loaded it.", { current_version: t.version });
+    if (reaches(target, t.id)) return fail(409, "dependency_cycle", "Linking these tasks would create a dependency cycle.");
+    if (waitsOn(t.id).includes(target)) return json(200, t, { ETag: `"${t.version}"` });
+    data.deps.set(t.id, [...waitsOn(t.id), target]);
+    const r = t.status === "todo" && !resolved(blocker) ? bump(t, { status: "blocked", blocked_reason: "dependency" }) : t;
+    return json(200, r, { ETag: `"${r.version}"` });
+  }
+  if (dependsOn && method === "DELETE") {
+    const version = expectedVersion(req);
+    if (version === null) return fail(428, "version_required", "Send the task's version in If-Match.");
+    if (!data.tasks.get(dependsOn)) return notFound();
+    if (version !== t.version) return fail(409, "version_conflict", "The task changed since you loaded it.", { current_version: t.version });
+    if (waitsOn(t.id).includes(dependsOn)) {
+      const rest = waitsOn(t.id).filter((d) => d !== dependsOn);
+      if (rest.length > 0) data.deps.set(t.id, rest);
+      else data.deps.delete(t.id);
+      liftIfFree(t.id);
+    }
+    const r = data.tasks.get(t.id)!;
+    return json(200, r, { ETag: `"${r.version}"` });
+  }
+  return fail(405, "invalid_request", "That method is not allowed on this route.");
+}
+
 function detail(t: Task) {
   const comments = data.comments.filter((c) => c.task_id === t.id).sort((a, b) => a.created_at.localeCompare(b.created_at));
   return { ...t, comments };
@@ -272,6 +347,10 @@ export async function demoFetch(req: Request): Promise<Response> {
     data.tasks.set(t.id, t);
     return json(201, t, { ETag: `"1"` });
   }
+  if ((m = /^\/api\/v1\/tasks\/([^/]+)\/dependencies(?:\/([^/]+))?$/.exec(path))) {
+    const t = data.tasks.get(m[1]);
+    return t ? dependencies(req, t, m[2]) : notFound();
+  }
   if ((m = /^\/api\/v1\/tasks\/([^/]+)(?:\/([a-z-]+))?$/.exec(path))) {
     const t = data.tasks.get(m[1]);
     if (!t) return notFound();
@@ -281,12 +360,15 @@ export async function demoFetch(req: Request): Promise<Response> {
       const stop = checkVersion(req, t);
       if (stop) return stop;
       const r = applyUpdate(t, await body(req));
-      return r instanceof Response ? r : json(200, r, { ETag: `"${r.version}"` });
+      if (r instanceof Response) return r;
+      if (resolved(r)) resolveDependents(r.id);
+      return json(200, r, { ETag: `"${r.version}"` });
     }
     if (!sub && method === "DELETE") {
       const stop = checkVersion(req, t);
       if (stop) return stop;
       const r = bump(t, { status: "archived", archived_at: nowIso() });
+      resolveDependents(r.id);
       return json(200, r, { ETag: `"${r.version}"` });
     }
     if (sub === "complete" && method === "POST") {
@@ -294,6 +376,7 @@ export async function demoFetch(req: Request): Promise<Response> {
       if (stop) return stop;
       if (t.status === "completed" || t.status === "archived") return fail(409, "invalid_transition", "That task cannot be completed from its current status.");
       const r = bump(t, { status: "completed", completed_at: nowIso(), blocked_reason: null });
+      resolveDependents(r.id);
       return json(200, r, { ETag: `"${r.version}"` });
     }
     if (sub === "restore" && method === "POST") {

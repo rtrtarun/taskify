@@ -127,3 +127,23 @@ func TestSystemComment(t *testing.T) {
 		t.Error("ResolvesDependencies")
 	}
 }
+
+func TestLiftUnlinkedBlock(t *testing.T) {
+	blocker := newTaskT(t, "Vendor key", "", "")
+	dep := newTaskT(t, "Integrate", "usr_bob", PriorityLow)
+	if _, err := dep.ApplyDependencyBlock(blocker, t0); err != nil {
+		t.Fatal(err)
+	}
+	events, err := dep.LiftUnlinkedBlock(blocker, t0)
+	if err != nil || dep.Status != StatusTodo || len(events) != 1 || !events[0].Blocker.Unlinked {
+		t.Fatalf("lift: %s %+v %v", dep.Status, events, err)
+	}
+	n := events[0].Notifications(Links{API: "https://t"})[0]
+	if !strings.Contains(n.Body, "no longer waits on") || strings.Contains(n.Body, "last dependency") {
+		t.Errorf("body = %q", n.Body)
+	}
+	// Nothing to lift: no events, and no error.
+	if events, err := dep.LiftUnlinkedBlock(blocker, t0); events != nil || err != nil {
+		t.Errorf("second lift: %+v, %v", events, err)
+	}
+}

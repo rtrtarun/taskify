@@ -105,6 +105,19 @@ func (f faultDeps) HasOpenBlocker(ctx context.Context, tenant string, id uuid.UU
 	return f.DependencyRepository.HasOpenBlocker(ctx, tenant, id)
 }
 
+func (f faultDeps) Delete(ctx context.Context, tenant string, taskID, dependsOn uuid.UUID) (bool, error) {
+	if err := f.in.hit(); err != nil {
+		return false, err
+	}
+	return f.DependencyRepository.Delete(ctx, tenant, taskID, dependsOn)
+}
+func (f faultDeps) ListBlockers(ctx context.Context, tenant string, id uuid.UUID) ([]uuid.UUID, error) {
+	if err := f.in.hit(); err != nil {
+		return nil, err
+	}
+	return f.DependencyRepository.ListBlockers(ctx, tenant, id)
+}
+
 type faultComments struct {
 	repository.CommentRepository
 	in *injector
@@ -260,6 +273,30 @@ func TestFailuresLeaveNoPartialChange(t *testing.T) {
 		f.setStatus(t, blocker, domain.StatusArchived)
 		return ids(blocker, todo, started), func(s *TaskService) error {
 			_, err := s.RestoreTask(ctx, alice, tenant, blocker.ID, nil)
+			return err
+		}
+	})
+	everyFailure(t, "a person's link", func(t *testing.T, f *fixture) ([]uuid.UUID, func(*TaskService) error) {
+		dep, blocker := f.create(t, nil), f.create(t, nil)
+		return ids(dep, blocker), func(s *TaskService) error {
+			_, err := s.LinkDependency(ctx, tenant, dep.ID, blocker.ID, dep.Version)
+			return err
+		}
+	})
+	everyFailure(t, "unlink the last dependency", func(t *testing.T, f *fixture) ([]uuid.UUID, func(*TaskService) error) {
+		blocker, dep := f.create(t, nil), f.create(t, nil)
+		dep = f.link(t, dep, blocker)
+		return ids(blocker, dep), func(s *TaskService) error {
+			_, err := s.UnlinkDependency(ctx, tenant, dep.ID, blocker.ID, dep.Version)
+			return err
+		}
+	})
+	everyFailure(t, "list the dependencies", func(t *testing.T, f *fixture) ([]uuid.UUID, func(*TaskService) error) {
+		up, task, down := f.create(t, nil), f.create(t, nil), f.create(t, nil)
+		f.link(t, task, up)
+		f.link(t, down, task)
+		return ids(up, task, down), func(s *TaskService) error {
+			_, err := s.Dependencies(ctx, tenant, task.ID)
 			return err
 		}
 	})

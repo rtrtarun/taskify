@@ -311,6 +311,9 @@ All routes are under `/api/v1`, and all routes except the webhook need authentic
 | `POST /tasks/{id}/comments` | Add a comment. The persons in `@username` mentions get a notification |
 | `POST /tasks/{id}/decompose` | Ask the decomposer to divide a task. The answer is `202` with the agent job, or `409 agent_disabled` when the agent is off |
 | `GET /tasks/{id}/subtasks` | The children of the task, with their dependency links |
+| `GET /tasks/{id}/dependencies` | The tasks that the task waits on, and the tasks that wait on it |
+| `POST /tasks/{id}/dependencies` | Make the task wait on `{"depends_on": "<task id>"}`. Needs the version in `If-Match` or in the body. A `todo` task becomes `blocked` (reason `dependency`) until the other task is completed or archived. A link that would close a loop gets `409 dependency_cycle`, and a link to the task itself gets `422` |
+| `DELETE /tasks/{id}/dependencies/{depends_on}` | Remove a link. Needs the version in `If-Match`. When no open link is left, the dependency block goes |
 | `GET /tasks/{id}/agent-runs` | The agent jobs about the task, each with its model turns |
 | `POST /tasks/{id}/feedback` | Send `acted`, `dismissed`, `snoozed` (with `duration`), or `muted` to AgentPulse |
 | `POST /workspaces` | Create a workspace and register its default AgentPulse rules (admin) |
@@ -327,6 +330,7 @@ All routes are under `/api/v1`, and all routes except the webhook need authentic
 | `GET`, `PUT /me/contact` | The contact of the caller for AgentPulse: `email`, `slack_user_id`, `phone`. A field that is not sent stays the same, and `null` clears it. Taskify sends each change to AgentPulse |
 | `GET /admin/outbox` | The outbox rows of the tenant, newest first. `status=dead_letter` lists the rows that the relay will not try again (admin) |
 | `POST /admin/outbox/{id}/replay` | Return a dead-letter row to `pending` (admin) |
+| `GET /events` | Live updates as Server-Sent Events: `task.changed` and `agent_job.changed` notices for the tenant of the caller. Send the token in the `Authorization` header, never in the URL. One stream for each `session` value: a new stream closes the old one. See below |
 | `POST /webhooks/agentpulse` | AgentPulse callbacks, authenticated by signature |
 
 The original `/tasks/` routes still work, and use the same handlers.
@@ -336,6 +340,8 @@ The original `/tasks/` routes still work, and use the same handlers.
 **Errors** all have one shape: `{"error": {"code": "…", "message": "…", "details": {…}}}`. Input that Taskify cannot parse gets `400`. A rule violation gets `422`. A missing task (also a task of a different tenant) gets `404`.
 
 **Webhook signing.** AgentPulse sends `X-AgentPulse-Timestamp` (Unix seconds) and `X-AgentPulse-Signature`. The signature is the hex HMAC-SHA256 of `<timestamp>.<raw body>`, with `AGENTPULSE_WEBHOOK_SECRET` as the key. Taskify refuses timestamps that are more than 5 minutes from now. The body names the `action` (`complete`, `snooze`, `unblock`, `approve`, or `reject`), `tenantId`, `userId`, and the `taskId` (complete, snooze, unblock) or `jobId` (approve, reject). It can also have `notificationId`, `duration`, and `callbackId`. A retry of one click has the same `callbackId`, and changes nothing. If a callback without a `callbackId` comes again, Taskify recognises it by its signature.
+
+**Live updates.** `GET /api/v1/events` starts with `retry: 3000` and a `ready` event, and sends a `: ping` comment line every 15 seconds. An event tells what changed (a task ID and version, or an agent job ID and status), never its content: the client reads the data again through the API. PostgreSQL triggers send the notices with `NOTIFY` when each transaction commits (migration `000011`), and each replica listens on one database connection of its own, in addition to the pool. The server ends a stream after 30 minutes (`closed` with `expired`), so that the client connects again with a current token. A proxy in front of Taskify must not buffer `text/event-stream` responses (Taskify sends `X-Accel-Buffering: no` for nginx), and its idle timeout must be longer than 15 seconds. There are no new environment variables. The web app keeps polling as a fallback when the stream stops.
 
 **Tenant IDs** must match `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` exactly as sent (never trimmed, case-sensitive). Taskify refuses `default`, as AgentPulse requires.
 
@@ -414,13 +420,14 @@ All documentation is in [ASD-STE100](https://www.asd-ste100.org/) Simplified Tec
 1. **Real AgentPulse check** (M0-07), when AgentPulse ships its `/v1/` API.
 2. **Select an identity provider** (owner action O2). Until then, `taskctl login` and the web sign-in accept a development token.
 
-Planned next (not scheduled): an inspector drawer, an approvals split-pane, keyboard task actions, an endpoint for a person to add a dependency, quiet hours and mutes, live updates over Server-Sent Events, public SDK wheels at v1.0, and SDKs for other languages. See [docs/milestones.md](docs/milestones.md).
+In review: M16 (the inspector drawer, the approvals split-pane, and keyboard task actions) and M17 (dependency links by hand, and live updates over Server-Sent Events).
+
+Planned next (not scheduled): quiet hours and mutes, public SDK wheels at v1.0, and SDKs for other languages. See [docs/milestones.md](docs/milestones.md).
 
 **Known issues**
 
 - **The AgentPulse contract is agreed, but it did not run against AgentPulse yet.** Taskify follows the `/v1/` API that AgentPulse builds in its milestone 40 ([docs/blockers.md](docs/blockers.md)). Until slices 40a to 40d ship, the client ran only against the mock AgentPulse in this repository. The mock enforces the agreed rules. Task M0-07 runs the client against the real AgentPulse.
 - **The agents did not run against a real model in CI.** `TestLLMSmoke` tests one model. Run it locally before you depend on a specific model.
-- There is no endpoint for a person to add a dependency. Agents and the service can add one. The API contract (M12) did not add an endpoint.
 - An approval from a notification has the permissions of a usual member, because AgentPulse does not send a role. Thus, an admin who is not the assignee or the creator must use the API.
 - No identity provider is selected (the owner deferred this decision). Development uses tokens from `cmd/devtoken`, signed locally.
 

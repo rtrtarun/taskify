@@ -12,6 +12,7 @@ import {
   type JobsSnapshot,
 } from "../api/agents";
 import { pollTask, type TaskDetail } from "../api/tasks";
+import { pollInterval } from "./useLiveUpdates";
 
 export const AGENT_POLL_MS = 30_000;
 export const APPROVALS_POLL_MS = 20_000;
@@ -23,7 +24,7 @@ export function useSubtasks(taskId: string, pollMs: number = AGENT_POLL_MS) {
   return useQuery({
     queryKey: ["tasks", "subtasks", taskId],
     queryFn: () => fetchSubtasks(taskId),
-    refetchInterval: pollMs,
+    refetchInterval: pollInterval(pollMs),
     retry: noRetryOnClientError,
   });
 }
@@ -32,7 +33,7 @@ export function useAgentRuns(taskId: string, pollMs: number = AGENT_POLL_MS) {
   return useQuery({
     queryKey: ["tasks", "agent-runs", taskId],
     queryFn: () => fetchAgentRuns(taskId),
-    refetchInterval: pollMs,
+    refetchInterval: pollInterval(pollMs),
     retry: noRetryOnClientError,
   });
 }
@@ -65,7 +66,8 @@ export function useDecomposeJob(taskId: string, pollMs: number = JOB_POLL_MS) {
       }
       return job;
     },
-    refetchInterval: (q) => (jobIsOpen(q.state.data ?? undefined) ? pollMs : false),
+    // While the live stream is open, agent_job.changed says when to read again.
+    refetchInterval: (q) => (jobIsOpen(q.state.data ?? undefined) ? pollInterval(pollMs)() : false),
     retry: noRetryOnClientError,
   });
 }
@@ -88,7 +90,7 @@ export function useAwaitingApprovals(pollMs: number = APPROVALS_POLL_MS) {
   const key = ["agent-jobs", "awaiting"] as const;
   return useQuery({
     queryKey: key,
-    refetchInterval: pollMs,
+    refetchInterval: pollInterval(pollMs),
     queryFn: async (): Promise<JobsSnapshot> => {
       const prev = qc.getQueryData<JobsSnapshot>(key);
       const next = await fetchJobs({ status: "awaiting_approval" }, { etag: prev?.etag });
