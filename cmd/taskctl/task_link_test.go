@@ -10,7 +10,7 @@ func TestTaskLinkAndUnlink(t *testing.T) {
 	blocker := c.add("Get the budget")
 	task := c.add("Book the venue")
 
-	out := c.ok("task", "link", task[:8], blocker[:8])
+	out := c.ok("task", "link", task, blocker)
 	if !strings.Contains(out, "now waits on") || field(out, "status") != "blocked" || field(out, "blocked") != "dependency" {
 		t.Errorf("link: %s", out)
 	}

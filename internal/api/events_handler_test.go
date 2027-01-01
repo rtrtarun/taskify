@@ -166,7 +166,7 @@ func TestEventStream(t *testing.T) {
 		t.Errorf("task.changed = %v", got)
 	}
 	job := uuid.New()
-	hub.Publish(live.NewAgentJobEvent(tenant, live.AgentJobChanged{ID: job, TaskID: &id, AgentType: "triage", Status: "succeeded"}, ""))
+	hub.Publish(live.NewAgentJobEvent(tenant, live.AgentJobChanged{ID: job, TaskID: &id, AgentType: "triage", Status: "completed"}, ""))
 	if got := s.expect(live.EventAgentJobChange); got["id"] != job.String() || got["task_id"] != id.String() {
 		t.Errorf("agent_job.changed = %v", got)
 	}
@@ -189,7 +189,7 @@ func TestEventStream(t *testing.T) {
 		sample := map[string]any{
 			"LiveReady":           ready,
 			"LiveTaskChanged":     map[string]any{"id": id.String(), "version": 4, "deleted": false},
-			"LiveAgentJobChanged": map[string]any{"id": job.String(), "task_id": id.String(), "agent_type": "triage", "status": "succeeded"},
+			"LiveAgentJobChanged": map[string]any{"id": job.String(), "task_id": id.String(), "agent_type": "triage", "status": "completed"},
 			"LiveClosed":          map[string]any{"reason": "replaced"},
 		}[name]
 		if err := contractValidator(t).ValidateSchema(name, sample); err != nil {
