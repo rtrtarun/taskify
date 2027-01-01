@@ -64,6 +64,16 @@ func TestLinkAndUnlinkDependency(t *testing.T) {
 	if r := e.do(req{method: "GET", path: path, as: "other-tenant"}); r.status != 404 {
 		t.Errorf("another tenant lists: %d %s", r.status, r.raw)
 	}
+	// A task ID that is not a UUID names no task, on each route.
+	for _, m := range []req{
+		{method: "GET", path: "/api/v1/tasks/nope/dependencies"},
+		{method: "POST", path: "/api/v1/tasks/nope/dependencies", body: map[string]any{"depends_on": bid, "version": 1}},
+		{method: "DELETE", path: "/api/v1/tasks/nope/dependencies/" + bid, headers: map[string]string{"If-Match": "1"}},
+	} {
+		if r := e.do(m); r.status != 404 || r.errCode() != CodeNotFound {
+			t.Errorf("%s with a malformed task ID: %d %s", m.method, r.status, r.raw)
+		}
+	}
 	if r := e.do(req{method: "GET", path: path, as: "none"}); r.status != 401 {
 		t.Errorf("no credentials: %d", r.status)
 	}

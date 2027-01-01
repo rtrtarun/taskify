@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -261,5 +262,65 @@ func TestEventStreamDefaults(t *testing.T) {
 	s := openStream(t, srv.URL+"/api/v1/events?session=x", token(t, tenant, "usr_bob", "member", time.Hour))
 	if ready := s.expect(live.EventReady); ready["heartbeat_seconds"] != 15.0 {
 		t.Errorf("ready = %v", ready)
+	}
+}
+
+// brokenWriter is a client that stops reading: each write after the first
+// ok writes fails.
+type brokenWriter struct {
+	header http.Header
+	ok     int
+	writes int
+}
+
+func (b *brokenWriter) Header() http.Header { return b.header }
+func (b *brokenWriter) WriteHeader(int)     {}
+func (b *brokenWriter) Flush()              {}
+func (b *brokenWriter) Write(p []byte) (int, error) {
+	if b.writes >= b.ok {
+		return 0, errors.New("the client went away")
+	}
+	b.writes++
+	return len(p), nil
+}
+
+// TestEventStreamEndsWhenAWriteFails: a failed write at each step (retry,
+// ready, heartbeat, event) ends the handler and frees its place in the hub.
+func TestEventStreamEndsWhenAWriteFails(t *testing.T) {
+	for name, tc := range map[string]struct {
+		ok        int
+		heartbeat time.Duration
+		publish   bool
+	}{
+		"retry":     {0, time.Hour, false},
+		"ready":     {1, time.Hour, false},
+		"heartbeat": {2, 10 * time.Millisecond, false},
+		"event":     {2, time.Hour, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, hub := liveEnv(t, tc.heartbeat, time.Hour)
+			r := httptest.NewRequest(http.MethodGet, "/api/v1/events?session=s", nil)
+			r.Header.Set("Authorization", "Bearer "+token(t, tenant, "usr_bob", "member", time.Hour))
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				e.handler.ServeHTTP(&brokenWriter{header: http.Header{}, ok: tc.ok}, r)
+			}()
+			if tc.publish {
+				deadline := time.Now().Add(2 * time.Second)
+				for hub.Len() == 0 && time.Now().Before(deadline) {
+					time.Sleep(5 * time.Millisecond)
+				}
+				hub.Publish(live.NewTaskEvent(tenant, live.TaskChanged{ID: uuid.New(), Version: 1}))
+			}
+			select {
+			case <-done:
+			case <-time.After(3 * time.Second):
+				t.Fatal("the handler did not stop after a failed write")
+			}
+			if n := hub.Len(); n != 0 {
+				t.Errorf("hub still holds %d streams", n)
+			}
+		})
 	}
 }

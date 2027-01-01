@@ -268,22 +268,31 @@ func (a *App) RunWorkers(ctx context.Context) error {
 // sent meanwhile are lost, and a client that connects again reads its data
 // again.
 func (a *App) runLive(ctx context.Context) error {
+	err := a.listener.Run(ctx, a.liveConnected(), func(payload []byte) { a.liveNotice(ctx, payload) })
+	a.hub.Close()
+	return err
+}
+
+// liveConnected returns the listener's connected callback: each connection
+// after the first ends the open streams, because notices were lost between.
+func (a *App) liveConnected() func() {
 	first := true
-	err := a.listener.Run(ctx, func() {
+	return func() {
 		if !first {
 			a.hub.Reset(live.ReasonLagging)
 		}
 		first = false
-	}, func(payload []byte) {
-		e, err := live.Parse(payload)
-		if err != nil {
-			a.logger.WarnContext(ctx, "live updates: a notice could not be read", "error", err)
-			return
-		}
-		a.hub.Publish(e)
-	})
-	a.hub.Close()
-	return err
+	}
+}
+
+// liveNotice gives one database notice to the event streams.
+func (a *App) liveNotice(ctx context.Context, payload []byte) {
+	e, err := live.Parse(payload)
+	if err != nil {
+		a.logger.WarnContext(ctx, "live updates: a notice could not be read", "error", err)
+		return
+	}
+	a.hub.Publish(e)
 }
 
 // Run serves HTTP on the configured port and runs the workers until ctx is

@@ -51,6 +51,9 @@ func TestValidatorRefusesWhatTheContractDoesNotDescribe(t *testing.T) {
 		"suggestions": {httptest.NewRequest("GET", "/api/v1/admin/learning/suggestions", nil), 200, json,
 			`{"suggestions":[{"id":"s1","status":"PENDING_APPROVAL","rule_id":null,"event_pattern":{"event_type":"task.updated","label":null},` +
 				`"current_adjustment":0,"proposed_adjustment":-5,"signal_count":7,"rationale":"r"}]}`, true},
+		"event stream": {httptest.NewRequest("GET", "/api/v1/events?session=tab-1", nil), 200,
+			http.Header{"Content-Type": []string{"text/event-stream"}}, "retry: 3000\n\nevent: ready\ndata: {}\n\n", true},
+		"event stream as json": {httptest.NewRequest("GET", "/api/v1/events", nil), 200, json, `{}`, false},
 		"camelCase suggestions": {httptest.NewRequest("GET", "/api/v1/admin/learning/suggestions", nil), 200, json,
 			`{"suggestions":[{"id":"s1","status":"PENDING_APPROVAL","suggestion":{"proposedAdjustment":-5}}]}`, false},
 	} {

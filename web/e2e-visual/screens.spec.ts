@@ -49,6 +49,7 @@ test("main screens", async ({ page }) => {
   await drawer.getByRole("button", { name: "+ Link dependency" }).click();
   await drawer.getByRole("combobox", { name: "Task to wait on" }).fill("the");
   await expect(drawer.getByRole("listbox", { name: "Matching tasks" }).getByRole("option").first()).toBeVisible();
+  await drawer.getByRole("button", { name: "Cancel" }).scrollIntoViewIfNeeded(); // the list is below the fold on a desktop
   await shot(page, "drawer-link-dependency");
   await drawer.getByRole("button", { name: "Cancel" }).click();
 
