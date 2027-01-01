@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { BrandMark } from "../components/Icon";
 import { useAuth } from "./AuthProvider";
 
 /**
@@ -48,7 +49,10 @@ export default function SignInPage() {
 
   return (
     <main className="signin">
-      <h1>Taskify</h1>
+      <h1>
+        <BrandMark />
+        Taskify
+      </h1>
       <h2>Sign in</h2>
       {notice && <p role="status">{notice}</p>}
       {__DEMO__ && (
