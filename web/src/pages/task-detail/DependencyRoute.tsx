@@ -212,9 +212,11 @@ export default function DependencyRoute({ task }: { task: TaskDetail }) {
       ) : (
         <p className="none">Nothing.</p>
       )}
-      <p>
-        <Link to={`/tasks/${task.id}/graph`}>Show the dependency graph</Link>
-      </p>
+      {up.length + down.length > 0 && (
+        <p>
+          <Link to={`/tasks/${task.id}/graph`}>Show the dependency graph</Link>
+        </p>
+      )}
     </section>
   );
 }
