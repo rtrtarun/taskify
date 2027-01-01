@@ -111,6 +111,10 @@ jobs:
           git diff --exit-code -- src/api/schema.d.ts
       - run: npm run lint
       - run: npm run typecheck
+      # Every text and background pair of the palette, in both themes, glass
+      # over its worst backdrop included, against WCAG AA.
+      - name: Contrast
+        run: npm run contrast
       - name: Component tests
         run: npm test
       - run: npm run build

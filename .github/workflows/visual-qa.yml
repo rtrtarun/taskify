@@ -1,0 +1,87 @@
+name: Visual QA
+
+# Takes screenshots of the main web screens for each pull request that changes
+# web/: the demo build (sample data, no server), dark and light, at 1440x900 and
+# 390x844 (web/e2e-visual). The pictures go to the orphan branch visual-qa,
+# in the folder pr-<number>/. Each run replaces the folder of its pull request.
+# Pull requests from forks are skipped, because their token cannot push.
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/visual-qa.yml"
+
+permissions:
+  contents: write # push the screenshots to the visual-qa branch
+
+concurrency:
+  group: visual-qa-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  shots:
+    name: Screenshots
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    env:
+      VISUAL_OUT: ${{ runner.temp }}/shots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Install the browser
+        run: npx playwright install --with-deps chromium
+      - name: Take the screenshots
+        run: npx playwright test -c playwright.visual.config.ts
+      - name: Publish them on the visual-qa branch
+        working-directory: ${{ github.workspace }}
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          TREE: ${{ runner.temp }}/visual-qa
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin visual-qa >/dev/null; then
+            git fetch --depth=1 origin visual-qa
+            git worktree add --detach "$TREE" FETCH_HEAD
+          else
+            git worktree add --detach "$TREE" HEAD
+            git -C "$TREE" checkout --orphan visual-qa-new
+            git -C "$TREE" rm -rfq .
+            printf '# Visual QA\n\nScreenshots of the web app for each pull request, made by .github/workflows/visual-qa.yml.\nThe folder pr-<number>/ holds the latest run for that pull request.\n' > "$TREE/README.md"
+            git -C "$TREE" add README.md
+          fi
+          cd "$TREE"
+          # Replaces this pull request's folder and commits; true when something changed.
+          publish() {
+            rm -rf "pr-$PR"
+            mkdir -p "pr-$PR"
+            cp "$VISUAL_OUT"/*.png "pr-$PR/"
+            printf 'Pull request #%s, commit %s.\n' "$PR" "$SHA" > "pr-$PR/README.md"
+            git add -A .
+            if git diff --cached --quiet; then return 1; fi
+            git commit -qm "chore: visual QA screenshots for #$PR at ${SHA:0:7}"
+          }
+          if publish; then
+            # Another pull request may push at the same time: start again from its commit.
+            for attempt in 1 2 3; do
+              if git push origin HEAD:refs/heads/visual-qa; then break; fi
+              [ "$attempt" = 3 ] && exit 1
+              git fetch --depth=1 origin visual-qa
+              git reset -q --hard FETCH_HEAD
+              publish || break
+            done
+          else
+            echo "No change in the screenshots."
+          fi
+          echo "Screenshots: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/visual-qa/pr-$PR" >> "$GITHUB_STEP_SUMMARY"

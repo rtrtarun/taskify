@@ -43,6 +43,8 @@ web/dist/
 web/playwright-report/
 web/test-results/
 web/dist-demo/
+web/dist-visual/
+web/visual-qa-out/
 
 # Python SDK (M15)
 sdk/python/.venv/
