@@ -48,7 +48,7 @@ func openStream(t *testing.T, url, auth string) *stream {
 	if auth != "" {
 		r.Header.Set("Authorization", "Bearer "+auth)
 	}
-	resp, err := http.DefaultClient.Do(r)
+	resp, err := http.DefaultClient.Do(r) //nolint:bodyclose // readLines closes the body when the stream ends.
 	if err != nil {
 		t.Fatal(err)
 	}
