@@ -2476,7 +2476,9 @@ main > section .card {
   height: 12px;
 }
 .t-title a.lock-pill {
-  min-width: 0;
+  flex: none;
+  min-width: auto;
+  overflow: visible;
   color: var(--blocked);
 }
 
@@ -2614,7 +2616,10 @@ main > section .card {
 }
 .q-item {
   display: grid;
+  justify-content: stretch;
+  justify-items: stretch;
   gap: 2px;
+  white-space: normal;
   width: 100%;
   min-height: 0;
   padding: var(--sp-2) var(--sp-3);
